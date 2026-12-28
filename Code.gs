@@ -1033,14 +1033,33 @@ function normalizeLegacyMonthYear(value) {
 }
 function ensureSheetInitialized() {
   const properties = PropertiesService.getScriptProperties();
-  if (properties.getProperty('VKM_SHEET_SCHEMA_VERSION') === SHEET_SCHEMA_VERSION) return;
+  const spreadsheetId = getRequiredScriptProperty('VKM_SHEET_ID');
+  if (properties.getProperty('VKM_SHEET_SCHEMA_VERSION') === SHEET_SCHEMA_VERSION) {
+    const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+    if (hasAllRequiredSheets(spreadsheet)) return;
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    if (properties.getProperty('VKM_SHEET_SCHEMA_VERSION') !== SHEET_SCHEMA_VERSION) initializeSheet();
+    if (properties.getProperty('VKM_SHEET_SCHEMA_VERSION') !== SHEET_SCHEMA_VERSION) {
+      initializeSheet();
+      return;
+    }
+    const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+    if (!hasAllRequiredSheets(spreadsheet)) initializeMissingSchemaSheets(spreadsheet);
   } finally {
     lock.releaseLock();
   }
+}
+function hasAllRequiredSheets(spreadsheet) {
+  return Object.keys(SCHEMAS).every(name => spreadsheet.getSheetByName(name) !== null);
+}
+function initializeMissingSchemaSheets(spreadsheet) {
+  Object.keys(SCHEMAS).forEach(name => {
+    if (spreadsheet.getSheetByName(name)) return;
+    const sh = spreadsheet.insertSheet(name);
+    sh.getRange(1, 1, 1, SCHEMAS[name].length).setValues([SCHEMAS[name]]);
+  });
 }
 function migrateLegacyUsers(sh) {
   const lastRow = sh.getLastRow();
@@ -1082,7 +1101,11 @@ function migrateLegacyUsers(sh) {
     sh.getRange(1, SCHEMAS.Users.length + 1, Math.max(lastRow, 1), lastColumn - SCHEMAS.Users.length).clearContent();
   }
 }
-function sheet(name) { return SpreadsheetApp.openById(getRequiredScriptProperty('VKM_SHEET_ID')).getSheetByName(name); }
+function sheet(name) {
+  const result = SpreadsheetApp.openById(getRequiredScriptProperty('VKM_SHEET_ID')).getSheetByName(name);
+  if (!result) throw new Error('Required sheet tab "' + name + '" is missing');
+  return result;
+}
 function getRequiredScriptProperty(name) {
   const value = PropertiesService.getScriptProperties().getProperty(name);
   if (!value) throw new Error('Configure ' + name + ' in Apps Script Script Properties');

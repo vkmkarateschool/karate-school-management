@@ -48,6 +48,8 @@ Choose **Master**, **Student**, or **Admin** before entering credentials. Master
 
 ## Required sheet tabs
 
+If a required tab is missing while the stored schema version is current, the next request recreates that tab with its headers. This cannot recover records from a deleted or renamed tab.
+
 - `Users`: `user_id`, `username`, `password_hash`, `password_salt`, `role`, `reference_id`, `must_change_password`
 - `Branches`: `branch_id`, `branch_name`, `location`, `contact_number`
 - `Masters`: `master_id`, `name`, `belt_rank`, `phone`, `email`, `branch_id`, `father_name`, `aadhaar_last4`, `photo_file_id`

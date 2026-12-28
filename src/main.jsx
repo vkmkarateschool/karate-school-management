@@ -6,5 +6,5 @@ import App from './App'
 import './styles.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode><BrowserRouter><App/><Toaster position="top-right"/></BrowserRouter></React.StrictMode>
+  <React.StrictMode><BrowserRouter basename={import.meta.env.BASE_URL}><App/><Toaster position="top-right"/></BrowserRouter></React.StrictMode>
 )

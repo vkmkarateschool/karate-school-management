@@ -10,6 +10,12 @@ React/Vite/Tailwind frontend with a Google Apps Script + Google Sheets backend.
 4. Run `npm install`.
 5. Run `npm run dev`.
 
+## GitHub Pages deployment
+
+The `main` branch deploys automatically to GitHub Pages using `.github/workflows/deploy.yml`. The repository's `VITE_API_URL` Actions variable supplies the Apps Script Web App URL during the frontend build. The site is served from `/karate-school-management/`; the workflow also supports refreshing dashboard routes.
+
+The Apps Script backend must be separately deployed as a Web App. For an existing deployment, update it to the latest `Code.gs` version and configure `VKM_SHEET_ID` and `VKM_PROFILE_PHOTO_FOLDER_ID` in Apps Script Script Properties before redeploying.
+
 ## Sign in
 
 Choose **Master**, **Student**, or **Admin** before entering credentials. Masters and Students sign in with their mobile number; Admins use their username. If a mobile number belongs to both a Master and a Student account, choose the role whose password you want to use.

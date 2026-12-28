@@ -51,6 +51,8 @@ export default function StudentDashboard() {
         <p><span className="text-slate-400">Joined:</span> <strong>{profile?.join_date || '-'}</strong></p>
         <p><span className="text-slate-400">Father:</span> <strong>{profile?.father_name || '-'}</strong></p>
         <p><span className="text-slate-400">Mother:</span> <strong>{profile?.mother_name || '-'}</strong></p>
+        <p><span className="text-slate-400">Address:</span> <strong>{profile?.address || '-'}</strong></p>
+        <p><span className="text-slate-400">State:</span> <strong>{profile?.state || '-'}</strong></p>
         <p><span className="text-slate-400">Aadhaar (last 4):</span> <strong>{profile?.aadhaar_last4 ? `•••• ${profile.aadhaar_last4}` : '-'}</strong></p>
       </div>
     </section>

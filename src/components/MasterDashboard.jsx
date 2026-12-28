@@ -113,10 +113,11 @@ export default function MasterDashboard() {
       <Route path="students" element={<section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">My Students</h2><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>exportStudents(downloadStudentCsv)} disabled={!students.length} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"><Download size={16}/>Excel CSV</button><button type="button" onClick={()=>exportStudents(printStudentReport)} disabled={!students.length} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"><Printer size={16}/>Print / Save PDF</button><button onClick={()=>setModal({})} className="btn-primary"><Plus size={17}/>Add Student</button></div></div>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Name','Age','Date of Birth','Belt Rank','Mobile/Login ID','Father','Mother','Aadhaar (last 4)','Join Date','Actions'].map(header=><th key={header} className="px-4 py-3">{header}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Name','Age','Date of Birth','Belt Rank','Mobile/Login ID','Father','Mother','Address','State','Aadhaar (last 4)','Join Date','Actions'].map(header=><th key={header} className="px-4 py-3">{header}</th>)}</tr></thead>
           <tbody className="divide-y">{students.map(student=><tr key={student.student_id} className="hover:bg-slate-50">
             <td className="px-4 py-3"><ProfilePhoto entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/></td>
             <td className="px-4 py-3 font-medium">{student.name}</td><td className="px-4 py-3">{student.age}</td><td className="px-4 py-3">{student.date_of_birth||'-'}</td><td className="px-4 py-3">{student.belt_rank}</td><td className="px-4 py-3">{student.phone}</td><td className="px-4 py-3">{student.father_name||'-'}</td><td className="px-4 py-3">{student.mother_name||'-'}</td>
+            <td className="px-4 py-3">{student.address||'-'}</td><td className="px-4 py-3">{student.state||'-'}</td>
             <td className="px-4 py-3">{student.aadhaar_last4 ? `•••• ${student.aadhaar_last4}` : '-'}</td><td className="px-4 py-3">{student.join_date}</td>
             <td className="px-4 py-3"><div className="flex gap-3"><button type="button" onClick={()=>setModal(student)} className="text-crimson" aria-label={`Edit ${student.name}`}><Pencil size={17}/></button><button type="button" onClick={()=>resetStudentPassword(student.student_id)} className="text-slate-500 hover:text-crimson" aria-label={`Reset ${student.name}'s password`}><KeyRound size={17}/></button></div></td>
           </tr>)}</tbody>
@@ -143,12 +144,15 @@ function StudentModal({student, onClose, onSave}) {
     join_date:student.join_date || '',
     father_name:student.father_name || '',
     mother_name:student.mother_name || '',
+    address:student.address || '',
+    state:student.state || '',
     aadhaar_last4:student.aadhaar_last4 || ''
   })
   const fields = [
     ['name','Name','text',true],['age','Age','number',true],['date_of_birth','Date of Birth','date',true],['belt_rank','Belt Rank','text',true],
     ['phone','Mobile Number','tel',true],['join_date','Join Date','date',true],
     ['father_name','Father Name','text',false],['mother_name','Mother Name','text',false],
+    ['address','Address','text',false],['state','State','text',false],
     ['aadhaar_last4','Aadhaar (last 4 digits)','text',false]
   ]
   const updateField = (key, value) => setData(current => ({

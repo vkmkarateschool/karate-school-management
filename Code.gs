@@ -1,11 +1,11 @@
 const CACHE_TTL = 21600;
-const SHEET_SCHEMA_VERSION = '6'; // Increment when SCHEMAS changes.
+const SHEET_SCHEMA_VERSION = '7'; // Increment when SCHEMAS changes.
 const SCHEMAS = {
   Users:['user_id','username','password_hash','password_salt','role','reference_id','must_change_password'],
   Branches:['branch_id','branch_name','location','contact_number'],
   Masters:['master_id','name','belt_rank','phone','email','branch_id','father_name','aadhaar_last4','photo_file_id'],
   Master_Branches:['master_id','branch_id'],
-  Students:['student_id','name','age','belt_rank','phone','branch_id','master_id','join_date','father_name','mother_name','aadhaar_last4','photo_file_id','date_of_birth'],
+  Students:['student_id','name','age','belt_rank','phone','branch_id','master_id','join_date','father_name','mother_name','aadhaar_last4','photo_file_id','date_of_birth','address','state'],
   Attendance:['attendance_id','student_id','month_year','attendance_days','total_classes'],
   Daily_Attendance:['attendance_id','student_id','attendance_date','attendance_status'],
   Fees:['fee_id','student_id','month_year','fee_amount','fee_status','payment_date'],
@@ -359,7 +359,11 @@ function deleteBranch(branchId) {
 function saveStudent(p) {
   validateMobile(p.phone, 'Student mobile number');
   validateAadhaarLastFour(p.aadhaar_last4);
-  if (!masterHasBranch(p.master_id,p.branch_id)) throw new Error('Select a Master assigned to this branch');
+  const selectedBranch = readAll('Branches').find(branch=>branch.branch_id===String(p.branch_id || ''));
+  const isInactiveBranch = selectedBranch && String(selectedBranch.branch_name || '').trim().toLowerCase()==='inactive';
+  if (p.master_id ? !masterHasBranch(p.master_id,p.branch_id) : !isInactiveBranch) {
+    throw new Error('Select a Master assigned to this branch');
+  }
   const existing = p.student_id ? getById('Students', 'student_id', p.student_id) : null;
   const dateOfBirth = String(p.date_of_birth || (existing && existing.date_of_birth) || '');
   if (!dateOfBirth) throw new Error('Date of birth is required to calculate age');
@@ -367,7 +371,7 @@ function saveStudent(p) {
   const profile = upsert('Students', 'student_id', p.student_id, {
     name:p.name, age:age, date_of_birth:dateOfBirth, belt_rank:p.belt_rank, phone:p.phone, branch_id:p.branch_id,
     master_id:p.master_id, join_date:p.join_date, father_name:p.father_name,
-    mother_name:p.mother_name, aadhaar_last4:p.aadhaar_last4
+    mother_name:p.mother_name, aadhaar_last4:p.aadhaar_last4, address:p.address, state:p.state
   });
   return {data:profile, credentials:ensureUserAccount('Student', profile.phone)};
 }

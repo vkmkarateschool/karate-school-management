@@ -16,6 +16,10 @@ async function request(action, params = {}, method = 'GET', body = {}) {
     response = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) })
   }
   const data = await response.json()
+  if (data.error === 'Invalid or expired session') {
+    localStorage.removeItem('karate_session')
+    window.dispatchEvent(new Event('karate:session-invalid'))
+  }
   if (data.error === 'Change your temporary password before continuing') {
     const currentSession = JSON.parse(localStorage.getItem('karate_session') || 'null')
     if (currentSession) {

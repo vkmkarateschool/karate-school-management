@@ -15,8 +15,13 @@ function Layout({ children, role }) {
   const logout = () => { localStorage.removeItem('karate_session'); navigate('/login') }
   useEffect(() => {
     const requirePasswordChange = () => navigate('/login')
+    const requireLogin = () => navigate('/login', {replace:true})
     window.addEventListener('karate:password-change-required', requirePasswordChange)
-    return () => window.removeEventListener('karate:password-change-required', requirePasswordChange)
+    window.addEventListener('karate:session-invalid', requireLogin)
+    return () => {
+      window.removeEventListener('karate:password-change-required', requirePasswordChange)
+      window.removeEventListener('karate:session-invalid', requireLogin)
+    }
   }, [navigate])
   return <div className="min-h-screen">
     <header className="sticky top-0 z-20 border-b border-slate-800 bg-slateink text-white">

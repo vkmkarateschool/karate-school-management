@@ -1,0 +1,67 @@
+# Karate School Management
+
+React/Vite/Tailwind frontend with a Google Apps Script + Google Sheets backend.
+
+## Frontend setup
+
+1. Install Node.js 18 or newer.
+2. Copy `.env.example` to `.env`.
+3. Set `VITE_API_URL` to your Apps Script Web App URL. This URL is frontend configuration, not a secret.
+4. Run `npm install`.
+5. Run `npm run dev`.
+
+## Sign in
+
+Choose **Master**, **Student**, or **Admin** before entering credentials. Masters and Students sign in with their mobile number; Admins use their username. If a mobile number belongs to both a Master and a Student account, choose the role whose password you want to use.
+
+## Google Apps Script setup
+
+1. Create a Google Sheet and copy its spreadsheet ID from the URL.
+2. Open **Extensions → Apps Script** and replace the project code with `Code.gs`.
+3. In **Project Settings → Script Properties**, add `VKM_SHEET_ID` with the spreadsheet ID. Add `VKM_PROFILE_PHOTO_FOLDER_ID` with the ID of a private Google Drive folder for profile photos.
+4. Run `initializeSheet` once and authorize the script before using the web app. This creates the required tabs and headers. On upgrade, schema version 3 splits existing `Attendance_Fees` rows into the new `Attendance` and `Fees` tabs; schema version 4 merges duplicate Master rows that share a normalized mobile number, preserves their branch assignments in `Master_Branches`, and updates linked students, requests, and user references; schema version 5 adds `Daily_Attendance` for date-based attendance while retaining old monthly attendance summaries in `Attendance`; schema version 6 normalizes month values and consolidates duplicate fee records for the same student and month, keeping the latest record. The old `Attendance_Fees` tab is retained. The web app uses a locked schema-version check so spreadsheet headers are not rewritten on every request. Existing `Users.password` values are migrated; Admin credentials are retained without a forced password change, while Master/Student passwords are rotated and must be reset by an Admin before those users sign in.
+5. For a new sheet, run `createInitialAdmin` from the bound Apps Script editor and follow the prompts. For an existing sheet, sign in with the migrated Admin account.
+6. Add branches, masters, and students in the Admin dashboard. New Master/Student accounts use the profile mobile number as the login ID and receive a unique 8-character temporary password shown once to the person adding the profile. The user must change it at first sign-in.
+   - New records receive sequential IDs: Branch `VKMB0001`, Master `VKMM0001`, and Student `VKMS0001`. Counters persist and are not reused after deletion; existing IDs are preserved.
+   - There is no shared default such as `Karate@123`. Admins can see login IDs and reset passwords, but cannot view existing passwords. Assigned Masters can reset their students' shared login, but cannot view its current password.
+   - For existing Master/Student profiles after migration, use the Admin reset-password action and privately share the generated one-time credential.
+   - A Master has one `Masters` row and can be assigned multiple branches. The branch links are stored in `Master_Branches`; if an Admin adds an existing Master mobile number again, the selected branches are added to that Master instead of creating a duplicate profile. Branches with assigned students remain selected when editing a Master; reassign those students before removing the branch. At sign-in, the Master selects a branch, and their students, attendance, fees, and password-reset requests are limited to that branch.
+   - Siblings sharing a login need the same mobile number in each sibling's `Students.phone` field. They share one Student login/password and choose a student profile after sign-in; no extra temporary password is generated for additional siblings.
+   - Store mobile numbers as plain text. Login matching ignores spaces and punctuation.
+   - The Attendance register loads all accessible students for a selected date. Admins can mark students across all branches; Masters can mark students assigned to their selected branch. Each student has one Present, Absent, or Leave status per date. Download the selected register as an Excel-compatible CSV.
+   - The Fees register loads all accessible students for the selected month and year. Filter the roster to Select all, Paid, or Not paid; enter each visible student's amount and status, then save. Each student has one fee record per month; the system retains payment dates for paid fees. Download the selected month/status list as an Excel-compatible CSV.
+   - Master and Student dashboards provide separate Attendance and Fees pages; Admins access them from separate dashboard tabs.
+7. Run `authorizeProfilePhotoStorage` once and authorize Drive access. It verifies access to the folder configured by `VKM_PROFILE_PHOTO_FOLDER_ID` in Script Properties. Keep that Drive folder private; the sheet stores only each photo's file ID.
+8. Masters can export the students assigned to their currently selected branch as an Excel-compatible CSV or print/save a PDF report. Profile photos have no app-imposed size limit, but Apps Script request limits, browser memory, and Drive storage/quota still apply.
+9. Student profiles require a Date of Birth when saved; age is calculated automatically and refreshed when student records are loaded. Deploying the updated schema adds `date_of_birth` as the final Students column without shifting existing data. Enter a DOB when editing legacy profiles with a blank date; the exact date cannot be recovered from age alone.
+10. Deploy with **Deploy → New deployment → Web app**.
+11. Set **Execute as** to **Me** and **Who has access** to **Anyone**.
+12. Copy the Web App URL into `VITE_API_URL`.
+13. To update an existing web app after changing Apps Script code, open **Deploy → Manage deployments**, edit the web app deployment, select **New version**, and deploy. Keep using the same Web App URL. Then reset any temporary password generated by the previous version.
+14. After deploying schema version 4, Masters should log out and sign in again to choose their branch.
+
+## Required sheet tabs
+
+- `Users`: `user_id`, `username`, `password_hash`, `password_salt`, `role`, `reference_id`, `must_change_password`
+- `Branches`: `branch_id`, `branch_name`, `location`, `contact_number`
+- `Masters`: `master_id`, `name`, `belt_rank`, `phone`, `email`, `branch_id`, `father_name`, `aadhaar_last4`, `photo_file_id`
+- `Master_Branches`: `master_id`, `branch_id`
+- `Students`: `student_id`, `name`, `age`, `belt_rank`, `phone`, `branch_id`, `master_id`, `join_date`, `father_name`, `mother_name`, `aadhaar_last4`, `photo_file_id`, `date_of_birth`
+- `Attendance` (legacy monthly summaries retained during the daily-attendance upgrade): `attendance_id`, `student_id`, `month_year`, `attendance_days`, `total_classes`
+- `Daily_Attendance`: `attendance_id`, `student_id`, `attendance_date`, `attendance_status`
+- `Fees`: `fee_id`, `student_id`, `month_year`, `fee_amount`, `fee_status`, `payment_date`
+- `Password_Requests`: `request_id`, `student_id`, `mobile`, `master_id`, `created_at`, `status`
+
+## Security notes
+
+Passwords are stored as salted SHA-256 hashes; the app never displays existing passwords. Admins are not forced to change their password. Assigned Masters and Students must change one-time temporary passwords at next sign-in. A reset affects every sibling using the same mobile login. Forgot-password requests appear in the assigned Master's dashboard; this does not send SMS or WhatsApp messages.
+New passwords must contain at least 8 characters. Password fields include show/hide controls.
+
+Only the last four Aadhaar digits are collected. Profile photos are kept in a private Drive folder and returned through authenticated, role-checked API requests. Keep the Google Sheet and Drive folder private; do not grant users direct access to either. Salted SHA-256 is an interim Apps Script implementation; use a dedicated authentication service with a password-specific key-derivation function for production.
+
+## Publishing this repository publicly
+
+- Never commit `.env` or real spreadsheet, Drive folder, credential, or deployment values. `.env.example` is the safe template; keep real Google resource IDs in Apps Script Script Properties.
+- `VITE_API_URL` is included in the built frontend. Treat the deployed API URL as public configuration, not as an access-control mechanism; protect all data and operations with backend authorization.
+- Keep the Google Sheet and photo folder private. Review the final staged files and repository history for previously committed data or configuration before making the repository public; removing a value from the latest version does not erase it from history.
+- No license is included. Choose and add a license before publishing if you want to grant others permission to reuse or modify the code; a public repository alone does not grant those rights.

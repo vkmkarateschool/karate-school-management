@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base { body { @apply bg-slate-50 text-slate-800 antialiased; } }
+@keyframes profile-upload-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+.profile-upload-indicator { animation: profile-upload-progress 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .profile-upload-indicator { animation: none; width: 100%; opacity: 0.6; }
+}
+@layer components {
+  .card { @apply rounded-2xl border border-slate-200 bg-white shadow-card; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-crimson text-white hover:bg-red-700; }
+  .btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-crimson focus:ring-2 focus:ring-red-100; }
+  .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
+}

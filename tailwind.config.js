@@ -1,0 +1,1 @@
+export default { content:['./index.html','./src/**/*.{js,jsx}'], theme:{ extend:{ colors:{ crimson:'#dc2626', slateink:'#111827' }, boxShadow:{ card:'0 8px 30px rgba(15,23,42,.08)' } } }, plugins:[] }

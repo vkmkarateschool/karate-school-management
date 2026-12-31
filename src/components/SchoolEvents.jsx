@@ -81,7 +81,7 @@ function TournamentTable({title, records, canManage, onEdit, onDelete}) {
   return <section className="card overflow-hidden">
     <div className="border-b px-5 py-4"><h2 className="font-bold">{title}</h2></div>
     {records.length > 0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Tournament','Date','Location','Registration deadline','Tournament fee','Travel fee',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
+      <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Tournament','Date','Location','Registration deadline','Event Fees (Kata/Kumite)','Travel fee',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
       <tbody className="divide-y">{records.map(tournament=><tr key={tournament.tournament_id} className="hover:bg-slate-50">
         <td className="px-5 py-3 font-medium">{tournament.name}</td>
         <td className="whitespace-nowrap px-5 py-3">{tournament.event_date}</td>
@@ -116,7 +116,7 @@ function TournamentModal({tournament, saving, onClose, onSave}) {
         <label className="label">Date<input className="input mt-1" type="date" value={data.event_date} onChange={event=>update('event_date',event.target.value)} required/></label>
         <label className="label">Registration deadline<input className="input mt-1" type="date" value={data.registration_deadline} onChange={event=>update('registration_deadline',event.target.value)} required/></label>
         <label className="label sm:col-span-2">Location<input className="input mt-1" value={data.location} onChange={event=>update('location',event.target.value)} required/></label>
-        <label className="label">Tournament fee<input className="input mt-1" type="number" min="0" step="0.01" value={data.tournament_fee} onChange={event=>update('tournament_fee',event.target.value)} required/></label>
+        <label className="label">Event Fees (Kata/Kumite)<input className="input mt-1" type="number" min="0" step="0.01" value={data.tournament_fee} onChange={event=>update('tournament_fee',event.target.value)} required/></label>
         <label className="label">Travel fee (optional)<input className="input mt-1" type="number" min="0" step="0.01" value={data.travel_fee} onChange={event=>update('travel_fee',event.target.value)}/></label>
       </div>
       <FormActions onClose={onClose} saving={saving}/>

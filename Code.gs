@@ -1,5 +1,5 @@
 const CACHE_TTL = 21600;
-const SHEET_SCHEMA_VERSION = '8'; // Increment when SCHEMAS changes.
+const SHEET_SCHEMA_VERSION = '9'; // Increment when SCHEMAS changes.
 const SCHEMAS = {
   Users:['user_id','username','password_hash','password_salt','role','reference_id','must_change_password'],
   Branches:['branch_id','branch_name','location','contact_number'],
@@ -11,7 +11,22 @@ const SCHEMAS = {
   Fees:['fee_id','student_id','month_year','fee_amount','fee_status','payment_date'],
   Tournaments:['tournament_id','name','event_date','location','registration_deadline','tournament_fee','travel_fee'],
   Belt_Gradings:['grading_id','student_id','grading_date','previous_belt','target_belt','awarded_belt','result','grading_fee','fee_status'],
+  Grading_Sessions:['session_id','grading_date','location'],
+  Belt_Brochures:['brochure_id','branch_id','white_fee','yellow_fee','orange_fee','green_fee','blue_fee','purple_fee','brown_i_fee','brown_ii_fee','black_fee'],
+  Belt_Grading_Registrations:['registration_id','session_id','student_id','previous_belt','target_belt','awarded_belt','result','grading_fee','fee_status'],
   Password_Requests:['request_id','student_id','mobile','master_id','created_at','status']
+};
+const BELT_LEVELS = ['White','Yellow','Orange','Green','Blue','Purple','Brown I','Brown II','Black'];
+const BELT_PRICE_FIELDS = {
+  'White':'white_fee',
+  'Yellow':'yellow_fee',
+  'Orange':'orange_fee',
+  'Green':'green_fee',
+  'Blue':'blue_fee',
+  'Purple':'purple_fee',
+  'Brown I':'brown_i_fee',
+  'Brown II':'brown_ii_fee',
+  'Black':'black_fee'
 };
 const SEQUENTIAL_ID_CONFIG = {
   Branches:{field:'branch_id',prefix:'VKMB'},
@@ -56,6 +71,9 @@ function handleRequest(p) {
       case 'fees': return json(true, {data:readManagedMonthlyRecords('Fees', session,p.month_year)});
       case 'tournaments': return json(true, {data:readAll('Tournaments').sort((left,right)=>left.event_date.localeCompare(right.event_date))});
       case 'beltGradings': return json(true, {data:readManagedBeltGradings(session)});
+      case 'gradingSessions': return json(true, {data:readAll('Grading_Sessions').sort((left,right)=>left.grading_date.localeCompare(right.grading_date))});
+      case 'gradingRegistrations': return json(true, {data:readManagedGradingRegistrations(session)});
+      case 'beltBrochures': return json(true, {data:readManagedBeltBrochures(session)});
       case 'masterDashboard':
         if (session.role !== 'Master') deny();
         requireSelectedProfile(session);
@@ -100,6 +118,11 @@ function handleRequest(p) {
       case 'deleteTournament': if (session.role !== 'Admin') deny(); deleteTournament(p.tournament_id); return json(true);
       case 'saveBeltGrading': if (session.role !== 'Admin') deny(); return json(true, {data:saveBeltGrading(p)});
       case 'deleteBeltGrading': if (session.role !== 'Admin') deny(); deleteBeltGrading(p.grading_id); return json(true);
+      case 'saveGradingSession': if (session.role !== 'Admin') deny(); return json(true, {data:saveGradingSession(p)});
+      case 'deleteGradingSession': if (session.role !== 'Admin') deny(); deleteGradingSession(p.session_id); return json(true);
+      case 'saveGradingRegistration': return json(true, {data:saveGradingRegistration(session,p)});
+      case 'deleteGradingRegistration': deleteGradingRegistration(session,p.registration_id); return json(true);
+      case 'saveBeltBrochure': return json(true, {data:saveBeltBrochure(session,p)});
       default: throw new Error('Unknown action: ' + action);
     }
   } catch (err) { return json(false, null, err.message || String(err)); }
@@ -420,26 +443,229 @@ function readManagedMonthlyRecords(name,session,monthYear) {
   return records;
 }
 function readManagedBeltGradings(session) {
-  let students;
-  if (session.role === 'Admin') {
-    students = readAll('Students');
-  } else if (session.role === 'Master') {
-    requireSelectedProfile(session);
-    students = readAll('Students').filter(student=>
-      student.master_id===session.reference_id && student.branch_id===session.branch_id
-    );
-  } else if (session.role === 'Student') {
-    requireSelectedProfile(session);
-    students = readAll('Students').filter(student=>student.student_id===session.reference_id);
-  } else {
-    deny();
-  }
+  const students = getStudentsVisibleToSession(session);
   const studentById = Object.create(null);
   students.forEach(student=>{studentById[student.student_id]=student;});
   return readAll('Belt_Gradings')
     .filter(record=>studentById[record.student_id])
     .map(record=>({...record,student_name:studentById[record.student_id].name}))
     .sort((left,right)=>right.grading_date.localeCompare(left.grading_date));
+}
+function getStudentsVisibleToSession(session) {
+  if (session.role === 'Admin') {
+    return readAll('Students');
+  }
+  if (session.role === 'Master') {
+    requireSelectedProfile(session);
+    return readAll('Students').filter(student=>
+      student.master_id===session.reference_id && student.branch_id===session.branch_id
+    );
+  }
+  if (session.role === 'Student') {
+    requireSelectedProfile(session);
+    return readAll('Students').filter(student=>student.student_id===session.reference_id);
+  }
+  deny();
+}
+function readManagedGradingRegistrations(session) {
+  const students = getStudentsVisibleToSession(session);
+  const studentById = Object.create(null);
+  const sessionsById = Object.create(null);
+  const branchesById = Object.create(null);
+  students.forEach(student=>{studentById[student.student_id]=student;});
+  readAll('Grading_Sessions').forEach(record=>{sessionsById[record.session_id]=record;});
+  readAll('Branches').forEach(branch=>{branchesById[branch.branch_id]=branch;});
+  return readAll('Belt_Grading_Registrations')
+    .filter(record=>studentById[record.student_id] && sessionsById[record.session_id])
+    .map(record=>{
+      const student = studentById[record.student_id];
+      const gradingSession = sessionsById[record.session_id];
+      return {
+        ...record,
+        student_name:student.name,
+        branch_id:student.branch_id,
+        branch_name:branchesById[student.branch_id]?.branch_name || '-',
+        grading_date:gradingSession.grading_date,
+        location:gradingSession.location
+      };
+    })
+    .sort((left,right)=>right.grading_date.localeCompare(left.grading_date));
+}
+function readManagedBeltBrochures(session) {
+  let branches;
+  if (session.role === 'Admin') {
+    branches = readAll('Branches');
+  } else if (session.role === 'Master') {
+    requireSelectedProfile(session);
+    const branch = getById('Branches','branch_id',session.branch_id);
+    if (!branch) throw new Error('Selected branch not found');
+    branches = [branch];
+  } else if (session.role === 'Student') {
+    requireSelectedProfile(session);
+    const student = getById('Students','student_id',session.reference_id);
+    if (!student) throw new Error('Student profile not found');
+    const branch = getById('Branches','branch_id',student.branch_id);
+    if (!branch) throw new Error('Student branch not found');
+    branches = [branch];
+  } else {
+    deny();
+  }
+  const savedByBranch = Object.create(null);
+  readAll('Belt_Brochures').forEach(brochure=>{savedByBranch[brochure.branch_id]=brochure;});
+  return branches.map(branch=>{
+    const empty = {brochure_id:'',branch_id:branch.branch_id,branch_name:branch.branch_name};
+    Object.keys(BELT_PRICE_FIELDS).forEach(level=>{empty[BELT_PRICE_FIELDS[level]]='';});
+    return {...empty,...savedByBranch[branch.branch_id],branch_name:branch.branch_name};
+  });
+}
+function saveGradingSession(p) {
+  const gradingDate = validateAttendanceDate(p.grading_date);
+  const location = String(p.location || '').trim();
+  if (!location) throw new Error('Grading location is required');
+  const sessionId = String(p.session_id || '').trim();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (sessionId && !getById('Grading_Sessions','session_id',sessionId)) throw new Error('Grading announcement not found');
+    return upsertLocked('Grading_Sessions','session_id',sessionId,{
+      grading_date:gradingDate,
+      location:location
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deleteGradingSession(id) {
+  const sessionId = String(id || '').trim();
+  if (!sessionId) throw new Error('Grading announcement ID is required');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (readAll('Belt_Grading_Registrations').some(record=>record.session_id===sessionId)) {
+      throw new Error('Remove student grading records before deleting this announcement');
+    }
+    deleteById('Grading_Sessions','session_id',sessionId);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function saveBeltBrochure(session,p) {
+  if (session.role !== 'Admin' && session.role !== 'Master') deny();
+  const branchId = String(p.branch_id || '').trim();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const branch = getById('Branches','branch_id',branchId);
+    if (!branch) throw new Error('Select a valid branch');
+    if (session.role === 'Master') {
+      requireSelectedProfile(session);
+      if (branchId!==session.branch_id) deny();
+    }
+    const values = {branch_id:branchId};
+    Object.keys(BELT_PRICE_FIELDS).forEach(level=>{
+      const field = BELT_PRICE_FIELDS[level];
+      const text = String(p[field] === null || p[field] === undefined ? '' : p[field]).trim();
+      const amount = text==='' ? '' : Number(text);
+      if (text!=='' && (!Number.isFinite(amount) || amount<0)) {
+        throw new Error(`${level} belt fee must be a non-negative number`);
+      }
+      values[field]=amount;
+    });
+    const existing = readAll('Belt_Brochures').find(item=>item.branch_id===branchId);
+    return upsertLocked('Belt_Brochures','brochure_id',existing?.brochure_id || '',values);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function saveGradingRegistration(session,p) {
+  if (session.role!=='Admin' && session.role!=='Master') deny();
+  const studentId = String(p.student_id || '').trim();
+  const sessionId = String(p.session_id || '').trim();
+  const registrationId = String(p.registration_id || '').trim();
+  const previousBelt = validateBeltLevel(p.previous_belt,'Current belt');
+  const targetBelt = validateBeltLevel(p.target_belt,'Test belt');
+  const result = String(p.result || '');
+  const feeStatus = String(p.fee_status || 'Pending');
+  if (['Scheduled','Passed','Failed'].indexOf(result)<0) throw new Error('Select Scheduled, Passed, or Failed');
+  if (feeStatus!=='Paid' && feeStatus!=='Pending') throw new Error('Select Paid or Not paid for the belt-grading fee');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const student = getManagedStudent(session,studentId);
+    const gradingSession = getById('Grading_Sessions','session_id',sessionId);
+    if (!gradingSession) throw new Error('Select a valid grading announcement');
+    const existing = registrationId
+      ? getById('Belt_Grading_Registrations','registration_id',registrationId)
+      : null;
+    if (registrationId && !existing) throw new Error('Grading registration not found');
+    if (existing && existing.student_id!==studentId) throw new Error('A grading registration cannot be moved to another student');
+    if (existing) getManagedStudent(session,existing.student_id);
+    if (!existing && validateBeltLevel(student.belt_rank,'student current belt')!==previousBelt) {
+      throw new Error('Current belt must match the student profile');
+    }
+    const today = Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd');
+    if (!existing && gradingSession.grading_date<today) throw new Error('Students can only be scheduled for an upcoming grading date');
+    const duplicate = readAll('Belt_Grading_Registrations').find(record=>
+      record.session_id===sessionId && record.student_id===studentId &&
+      record.registration_id!==registrationId
+    );
+    if (duplicate) throw new Error('This student is already scheduled for the selected grading date');
+    const brochure = readAll('Belt_Brochures').find(item=>item.branch_id===student.branch_id);
+    const priceField = BELT_PRICE_FIELDS[targetBelt];
+    const priceText = brochure ? String(brochure[priceField] || '').trim() : '';
+    const gradingFee = priceText==='' ? NaN : Number(priceText);
+    if (!Number.isFinite(gradingFee) || gradingFee<0) {
+      throw new Error(`Set the ${targetBelt} belt price in the ${getById('Branches','branch_id',student.branch_id)?.branch_name || 'student'} branch brochure first`);
+    }
+    const saved = upsertLocked('Belt_Grading_Registrations','registration_id',registrationId,{
+      session_id:sessionId,
+      student_id:studentId,
+      previous_belt:previousBelt,
+      target_belt:targetBelt,
+      awarded_belt:result==='Passed' ? targetBelt : '',
+      result:result,
+      grading_fee:gradingFee,
+      fee_status:feeStatus
+    });
+    if (result==='Passed' || (existing && existing.result==='Passed')) {
+      syncStudentBeltRank(studentId,existing ? existing.previous_belt : previousBelt);
+    }
+    return saved;
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deleteGradingRegistration(session,id) {
+  if (session.role!=='Admin' && session.role!=='Master') deny();
+  const registrationId = String(id || '').trim();
+  if (!registrationId) throw new Error('Grading registration ID is required');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const existing = getById('Belt_Grading_Registrations','registration_id',registrationId);
+    if (!existing) throw new Error('Grading registration not found');
+    getManagedStudent(session,existing.student_id);
+    deleteById('Belt_Grading_Registrations','registration_id',registrationId);
+    if (existing.result==='Passed') syncStudentBeltRank(existing.student_id,existing.previous_belt);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function syncStudentBeltRank(studentId,fallbackBelt) {
+  const sessionsById = Object.create(null);
+  readAll('Grading_Sessions').forEach(record=>{sessionsById[record.session_id]=record;});
+  const latestPass = readAll('Belt_Grading_Registrations')
+    .filter(record=>record.student_id===studentId && record.result==='Passed')
+    .sort((left,right)=>(sessionsById[right.session_id]?.grading_date || '').localeCompare(sessionsById[left.session_id]?.grading_date || ''))[0];
+  const beltRank = latestPass ? latestPass.target_belt : fallbackBelt;
+  if (beltRank) upsertLocked('Students','student_id',studentId,{belt_rank:beltRank});
+}
+function validateBeltLevel(value,label) {
+  const normalized = String(value || '').trim().replace(/\s*belt$/i,'').trim().toLowerCase();
+  const aliases = {'brown 1':'Brown I','brown 2':'Brown II'};
+  const belt = aliases[normalized] || BELT_LEVELS.find(level=>level.toLowerCase()===normalized);
+  if (!belt) throw new Error(`Select a valid ${label.toLowerCase()}`);
+  return belt;
 }
 function saveTournament(p) {
   const name = String(p.name || '').trim();
@@ -945,7 +1171,55 @@ function initializeSheet() {
   migrateLegacyAttendanceFees(ss);
   migrateMasterBranches();
   migrateDuplicateMonthlyFees(ss);
+  migrateLegacyBeltGradings(ss);
   PropertiesService.getScriptProperties().setProperty('VKM_SHEET_SCHEMA_VERSION', SHEET_SCHEMA_VERSION);
+}
+function migrateLegacyBeltGradings(ss) {
+  const oldRecords = readAll('Belt_Gradings');
+  if (!oldRecords.length) return;
+  const existingSessions = readAll('Grading_Sessions');
+  const existingRegistrations = readAll('Belt_Grading_Registrations');
+  const sessionIdByDate = Object.create(null);
+  const existingRegistrationIds = Object.create(null);
+  existingSessions.forEach(record=>{
+    if (!sessionIdByDate[record.grading_date]) sessionIdByDate[record.grading_date]=record.session_id;
+  });
+  existingRegistrations.forEach(record=>{existingRegistrationIds[record.registration_id]=true;});
+  const newSessions = [];
+  const newRegistrations = [];
+  oldRecords.forEach(record=>{
+    if (!record.grading_id) throw new Error('A legacy belt grading record is missing its ID');
+    const gradingDate = validateAttendanceDate(record.grading_date);
+    let sessionId = sessionIdByDate[gradingDate];
+    if (!sessionId) {
+      sessionId = 'LEGACY-GRADING-' + gradingDate.replace(/-/g,'');
+      sessionIdByDate[gradingDate]=sessionId;
+      newSessions.push({session_id:sessionId,grading_date:gradingDate,location:'Location not recorded'});
+    }
+    const registrationId = 'LEGACY-' + record.grading_id;
+    if (existingRegistrationIds[registrationId]) return;
+    existingRegistrationIds[registrationId]=true;
+    newRegistrations.push({
+      registration_id:registrationId,
+      session_id:sessionId,
+      student_id:record.student_id,
+      previous_belt:record.previous_belt,
+      target_belt:record.target_belt,
+      awarded_belt:record.awarded_belt,
+      result:record.result,
+      grading_fee:record.grading_fee,
+      fee_status:record.fee_status
+    });
+  });
+  [
+    ['Grading_Sessions',newSessions],
+    ['Belt_Grading_Registrations',newRegistrations]
+  ].forEach(([name,records])=>{
+    if (!records.length) return;
+    const target = ss.getSheetByName(name);
+    const rows = records.map(record=>SCHEMAS[name].map(header=>record[header] === undefined ? '' : record[header]));
+    target.getRange(target.getLastRow()+1,1,rows.length,SCHEMAS[name].length).setValues(rows);
+  });
 }
 function migrateMasterBranches() {
   const originalMasters = readAll('Masters');

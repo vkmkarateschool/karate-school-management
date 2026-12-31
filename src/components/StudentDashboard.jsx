@@ -4,7 +4,8 @@ import { LoaderCircle, MapPin, Award } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import ProfilePhoto from './ProfilePhoto'
-import { BeltGradingPage, TournamentsPage } from './SchoolEvents'
+import { TournamentsPage } from './SchoolEvents'
+import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
 
 export default function StudentDashboard() {
   const [loading, setLoading] = useState(true)
@@ -15,23 +16,23 @@ export default function StudentDashboard() {
   const [attendanceSummary, setAttendanceSummary] = useState([])
   const [fees, setFees] = useState([])
 
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const data = await api.get('studentDashboard')
-        setProfile(data.profile)
-        setBranch(data.branch)
-        setMaster(data.master)
-        setAttendance(data.attendance || [])
-        setAttendanceSummary(data.attendance_summary || [])
-        setFees(data.fees || [])
-      } catch (error) {
-        toast.error(error.message)
-      } finally {
-        setLoading(false)
-      }
-    })()
-  }, [])
+  const load = async (showLoading = true) => {
+    if (showLoading) setLoading(true)
+    try {
+      const data = await api.get('studentDashboard')
+      setProfile(data.profile)
+      setBranch(data.branch)
+      setMaster(data.master)
+      setAttendance(data.attendance || [])
+      setAttendanceSummary(data.attendance_summary || [])
+      setFees(data.fees || [])
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      if (showLoading) setLoading(false)
+    }
+  }
+  useEffect(() => { load() }, [])
 
   if (loading) return <div className="grid min-h-[70vh] place-items-center"><LoaderCircle className="animate-spin text-crimson"/></div>
   return <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -63,6 +64,7 @@ export default function StudentDashboard() {
         <NavLink to="/student-dashboard/fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Fees</NavLink>
         <NavLink to="/student-dashboard/tournaments" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournaments</NavLink>
         <NavLink to="/student-dashboard/belt-grading" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Grading</NavLink>
+        <NavLink to="/student-dashboard/belt-fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Fees</NavLink>
       </div>
     </nav>
     <Routes>
@@ -103,7 +105,8 @@ export default function StudentDashboard() {
         </div>
       </section>}/>
       <Route path="tournaments" element={<TournamentsPage/>}/>
-      <Route path="belt-grading" element={<BeltGradingPage/>}/>
+      <Route path="belt-grading" element={<BeltGradingPage onSaved={()=>load(false)}/>}/>
+      <Route path="belt-fees" element={<BeltBrochurePage branch={branch}/>}/>
       <Route path="*" element={<Navigate to="/student-dashboard/attendance" replace/>}/>
     </Routes>
   </main>

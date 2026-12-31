@@ -3,6 +3,7 @@ import { Download, LoaderCircle, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import { downloadCsv } from '../services/studentExports'
+import ProfilePhoto from './ProfilePhoto'
 
 function currentDate() {
   const now = new Date()
@@ -91,13 +92,11 @@ export function AttendanceRegister({students, branches = [], branchName = ''}) {
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Student','Mobile','Belt Rank','Branch','Attendance'].map(header => <th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Student Name','Attendance'].map(header => <th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
         <tbody className="divide-y">
           {students.map(student => <tr key={student.student_id} className="hover:bg-slate-50">
-            <td className="px-5 py-3"><span className="block font-medium">{student.name}</span><span className="text-xs text-slate-500">{student.student_id}</span></td>
-            <td className="px-5 py-3">{student.phone}</td>
-            <td className="px-5 py-3">{student.belt_rank || '-'}</td>
-            <td className="px-5 py-3">{branchLabel(student, branches, branchName)}</td>
+            <td className="px-5 py-3"><ProfilePhoto entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/></td>
+            <td className="px-5 py-3 font-medium">{student.name}</td>
             <td className="px-5 py-3"><select className="input min-w-36" value={statuses[student.student_id] || ''} onChange={event => setStatuses(current => ({...current,[student.student_id]:event.target.value}))} aria-label={`Attendance for ${student.name}`} disabled={loading || saving || !!loadError}>
               <option value="">Select status</option><option value="Present">Present</option><option value="Absent">Absent</option><option value="Leave">Leave</option>
             </select></td>
@@ -228,13 +227,11 @@ export function MonthlyFeesRegister({students, branches = [], branchName = '', o
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Student','Mobile','Belt Rank','Branch','Amount','Payment status'].map(header => <th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Student Name','Amount','Payment status'].map(header => <th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
         <tbody className="divide-y">
           {visibleStudents.map(student => <tr key={student.student_id} className="hover:bg-slate-50">
-            <td className="px-5 py-3"><span className="block font-medium">{student.name}</span><span className="text-xs text-slate-500">{student.student_id}</span></td>
-            <td className="px-5 py-3">{student.phone}</td>
-            <td className="px-5 py-3">{student.belt_rank || '-'}</td>
-            <td className="px-5 py-3">{branchLabel(student, branches, branchName)}</td>
+            <td className="px-5 py-3"><ProfilePhoto entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/></td>
+            <td className="px-5 py-3 font-medium">{student.name}</td>
             <td className="px-5 py-3"><input className="input w-36" type="number" min="0" step="0.01" value={drafts[student.student_id]?.fee_amount ?? ''} onChange={event => updateDraft(student.student_id,'fee_amount',event.target.value)} aria-label={`Fee amount for ${student.name}`} disabled={loading || saving || !!loadError} required/></td>
             <td className="px-5 py-3"><select className="input min-w-36" value={drafts[student.student_id]?.fee_status || 'Pending'} onChange={event => updateDraft(student.student_id,'fee_status',event.target.value)} aria-label={`Payment status for ${student.name}`} disabled={loading || saving || !!loadError}>
               <option value="Paid">Paid</option><option value="Pending">Not paid</option>

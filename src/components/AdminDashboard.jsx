@@ -142,7 +142,7 @@ export default function AdminDashboard() {
       {tab === 'Attendance' && <AttendanceRegister students={registerStudents} branches={branches}/>}
       {tab === 'Fees' && <MonthlyFeesRegister students={registerStudents} branches={branches} onSaved={()=>load(false)}/>}
     </div>}
-    {tab === 'Tournaments' && <TournamentsPage canManage/>}
+    {tab === 'Tournaments' && <TournamentsPage students={students} canManage canManageFees canRegister/>}
     {tab === 'Belt Grading' && <BeltGradingPage students={students} canAnnounce canRegister onSaved={()=>load(false)}/>}
     {tab === 'Belt Fees' && <BeltBrochurePage branches={branches} isAdmin canManage/>}
     {modal && <RecordModal modal={modal} branches={branches} masters={masters} students={students} onSave={save} onClose={()=>setModal(null)}/>}

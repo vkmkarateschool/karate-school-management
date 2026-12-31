@@ -130,7 +130,7 @@ export default function MasterDashboard() {
       </section>}/>
       <Route path="attendance" element={<AttendanceRegister students={students} branchName={branch?.branch_name || ''}/>}/>
       <Route path="fees" element={<MonthlyFeesRegister students={students} branchName={branch?.branch_name || ''}/>}/>
-      <Route path="tournaments" element={<TournamentsPage/>}/>
+      <Route path="tournaments" element={<TournamentsPage students={students} canManageFees canRegister/>}/>
       <Route path="belt-grading" element={<BeltGradingPage students={students} canRegister onSaved={()=>load(false)}/>}/>
       <Route path="belt-fees" element={<BeltBrochurePage branch={branch} canManage/>}/>
       <Route path="*" element={<Navigate to="/master-dashboard/students" replace/>}/>

@@ -1,5 +1,5 @@
 const CACHE_TTL = 21600;
-const SHEET_SCHEMA_VERSION = '9'; // Increment when SCHEMAS changes.
+const SHEET_SCHEMA_VERSION = '11'; // Increment when SCHEMAS changes.
 const SCHEMAS = {
   Users:['user_id','username','password_hash','password_salt','role','reference_id','must_change_password'],
   Branches:['branch_id','branch_name','location','contact_number'],
@@ -9,7 +9,8 @@ const SCHEMAS = {
   Attendance:['attendance_id','student_id','month_year','attendance_days','total_classes'],
   Daily_Attendance:['attendance_id','student_id','attendance_date','attendance_status'],
   Fees:['fee_id','student_id','month_year','fee_amount','fee_status','payment_date'],
-  Tournaments:['tournament_id','name','event_date','location','registration_deadline','tournament_fee','travel_fee'],
+  Tournaments:['tournament_id','name','event_date','location','registration_deadline','tournament_fee','travel_fee','kata_fee','kumite_fee','team_kata_fee','team_kumite_fee','team_kata_participants','team_kumite_participants'],
+  Tournament_Registrations:['registration_id','tournament_id','student_id','categories','event_fee','travel_fee','total_fee','include_travel','fee_status'],
   Belt_Gradings:['grading_id','student_id','grading_date','previous_belt','target_belt','awarded_belt','result','grading_fee','fee_status'],
   Grading_Sessions:['session_id','grading_date','location'],
   Belt_Brochures:['brochure_id','branch_id','white_fee','yellow_fee','orange_fee','green_fee','blue_fee','purple_fee','brown_i_fee','brown_ii_fee','black_fee'],
@@ -27,6 +28,13 @@ const BELT_PRICE_FIELDS = {
   'Brown I':'brown_i_fee',
   'Brown II':'brown_ii_fee',
   'Black':'black_fee'
+};
+const TOURNAMENT_CATEGORIES = ['Kata','Kumite','Team Kata','Team Kumite'];
+const TOURNAMENT_PRICE_FIELDS = {
+  'Kata':'kata_fee',
+  'Kumite':'kumite_fee',
+  'Team Kata':'team_kata_fee',
+  'Team Kumite':'team_kumite_fee'
 };
 const SEQUENTIAL_ID_CONFIG = {
   Branches:{field:'branch_id',prefix:'VKMB'},
@@ -70,6 +78,7 @@ function handleRequest(p) {
       case 'dailyAttendance': return json(true, {data:readManagedDailyAttendance(session,p.attendance_date)});
       case 'fees': return json(true, {data:readManagedMonthlyRecords('Fees', session,p.month_year)});
       case 'tournaments': return json(true, {data:readAll('Tournaments').sort((left,right)=>left.event_date.localeCompare(right.event_date))});
+      case 'tournamentRegistrations': return json(true, {data:readManagedTournamentRegistrations(session)});
       case 'beltGradings': return json(true, {data:readManagedBeltGradings(session)});
       case 'gradingSessions': return json(true, {data:readAll('Grading_Sessions').sort((left,right)=>left.grading_date.localeCompare(right.grading_date))});
       case 'gradingRegistrations': return json(true, {data:readManagedGradingRegistrations(session)});
@@ -116,6 +125,9 @@ function handleRequest(p) {
       case 'saveFee': return json(true, {data:saveFee(session,p)});
       case 'saveTournament': if (session.role !== 'Admin') deny(); return json(true, {data:saveTournament(p)});
       case 'deleteTournament': if (session.role !== 'Admin') deny(); deleteTournament(p.tournament_id); return json(true);
+      case 'saveTournamentFees': return json(true, {data:saveTournamentFees(session,p)});
+      case 'saveTournamentRegistration': return json(true, {data:saveTournamentRegistration(session,p)});
+      case 'deleteTournamentRegistration': deleteTournamentRegistration(session,p.registration_id); return json(true);
       case 'saveBeltGrading': if (session.role !== 'Admin') deny(); return json(true, {data:saveBeltGrading(p)});
       case 'deleteBeltGrading': if (session.role !== 'Admin') deny(); deleteBeltGrading(p.grading_id); return json(true);
       case 'saveGradingSession': if (session.role !== 'Admin') deny(); return json(true, {data:saveGradingSession(p)});
@@ -491,6 +503,32 @@ function readManagedGradingRegistrations(session) {
     })
     .sort((left,right)=>right.grading_date.localeCompare(left.grading_date));
 }
+function readManagedTournamentRegistrations(session) {
+  const students = getStudentsVisibleToSession(session);
+  const studentById = Object.create(null);
+  const tournamentsById = Object.create(null);
+  const branchesById = Object.create(null);
+  students.forEach(student=>{studentById[student.student_id]=student;});
+  readAll('Tournaments').forEach(record=>{tournamentsById[record.tournament_id]=record;});
+  readAll('Branches').forEach(branch=>{branchesById[branch.branch_id]=branch;});
+  return readAll('Tournament_Registrations')
+    .filter(record=>studentById[record.student_id] && tournamentsById[record.tournament_id])
+    .map(record=>{
+      const student = studentById[record.student_id];
+      const tournament = tournamentsById[record.tournament_id];
+      return {
+        ...record,
+        categories:String(record.categories || '').split('|').filter(Boolean),
+        include_travel:String(record.include_travel).toLowerCase()==='true',
+        student_name:student.name,
+        branch_name:branchesById[student.branch_id]?.branch_name || '-',
+        tournament_name:tournament.name,
+        event_date:tournament.event_date,
+        location:tournament.location
+      };
+    })
+    .sort((left,right)=>right.event_date.localeCompare(left.event_date));
+}
 function readManagedBeltBrochures(session) {
   let branches;
   if (session.role === 'Admin') {
@@ -611,11 +649,18 @@ function saveGradingRegistration(session,p) {
     );
     if (duplicate) throw new Error('This student is already scheduled for the selected grading date');
     const brochure = readAll('Belt_Brochures').find(item=>item.branch_id===student.branch_id);
-    const priceField = BELT_PRICE_FIELDS[targetBelt];
-    const priceText = brochure ? String(brochure[priceField] || '').trim() : '';
-    const gradingFee = priceText==='' ? NaN : Number(priceText);
-    if (!Number.isFinite(gradingFee) || gradingFee<0) {
-      throw new Error(`Set the ${targetBelt} belt price in the ${getById('Branches','branch_id',student.branch_id)?.branch_name || 'student'} branch brochure first`);
+    const previousIndex=BELT_LEVELS.indexOf(previousBelt);
+    const targetIndex=BELT_LEVELS.indexOf(targetBelt);
+    if (targetIndex<=previousIndex) throw new Error('Test belt must be above the student current belt');
+    let gradingFee=0;
+    for (let index=previousIndex+1;index<=targetIndex;index++) {
+      const level=BELT_LEVELS[index];
+      const priceText=brochure ? String(brochure[BELT_PRICE_FIELDS[level]] || '').trim() : '';
+      const levelFee=priceText==='' ? NaN : Number(priceText);
+      if (!Number.isFinite(levelFee) || levelFee<0) {
+        throw new Error(`Set the ${level} belt price in the ${getById('Branches','branch_id',student.branch_id)?.branch_name || 'student'} branch brochure first`);
+      }
+      gradingFee+=levelFee;
     }
     const saved = upsertLocked('Belt_Grading_Registrations','registration_id',registrationId,{
       session_id:sessionId,
@@ -675,11 +720,6 @@ function saveTournament(p) {
   const eventDate = validateAttendanceDate(p.event_date);
   const registrationDeadline = validateAttendanceDate(p.registration_deadline);
   if (registrationDeadline > eventDate) throw new Error('Registration deadline cannot be after the tournament date');
-  const tournamentFee = Number(p.tournament_fee);
-  if (p.tournament_fee===null || p.tournament_fee===undefined ||
-      String(p.tournament_fee).trim()==='' || !Number.isFinite(tournamentFee) || tournamentFee<0) {
-    throw new Error('Tournament fee must be a non-negative number');
-  }
   const travelFeeText = String(p.travel_fee === null || p.travel_fee === undefined ? '' : p.travel_fee).trim();
   const travelFee = travelFeeText==='' ? '' : Number(travelFeeText);
   if (travelFeeText!=='' && (!Number.isFinite(travelFee) || travelFee<0)) {
@@ -693,9 +733,39 @@ function saveTournament(p) {
       event_date:eventDate,
       location:location,
       registration_deadline:registrationDeadline,
-      tournament_fee:tournamentFee,
       travel_fee:travelFee
     });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function saveTournamentFees(session,p) {
+  if (session.role!=='Admin' && session.role!=='Master') deny();
+  const tournamentId=String(p.tournament_id || '').trim();
+  if (!tournamentId) throw new Error('Tournament ID is required');
+  const fees={};
+  Object.keys(TOURNAMENT_PRICE_FIELDS).forEach(category=>{
+    const field=TOURNAMENT_PRICE_FIELDS[category];
+    const feeText=String(p[field]===null || p[field]===undefined ? '' : p[field]).trim();
+    const fee=feeText==='' ? NaN : Number(feeText);
+    if (!Number.isFinite(fee) || fee<0) throw new Error(`${category} fee must be a non-negative number`);
+    fees[field]=fee;
+  });
+  const teamSizes={
+    team_kata_participants:p.team_kata_participants,
+    team_kumite_participants:p.team_kumite_participants
+  };
+  Object.keys(teamSizes).forEach(field=>{
+    const countText=String(teamSizes[field]===null || teamSizes[field]===undefined ? '' : teamSizes[field]).trim();
+    const count=countText==='' ? NaN : Number(countText);
+    if (!Number.isInteger(count) || count<1) throw new Error('Team participant count must be a positive whole number');
+    teamSizes[field]=count;
+  });
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (!getById('Tournaments','tournament_id',tournamentId)) throw new Error('Tournament not found');
+    return upsertLocked('Tournaments','tournament_id',tournamentId,{...fees,...teamSizes});
   } finally {
     lock.releaseLock();
   }
@@ -706,10 +776,94 @@ function deleteTournament(id) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    if (readAll('Tournament_Registrations').some(record=>record.tournament_id===tournamentId)) {
+      throw new Error('Remove student registrations before deleting this tournament');
+    }
     deleteById('Tournaments','tournament_id',tournamentId);
   } finally {
     lock.releaseLock();
   }
+}
+function saveTournamentRegistration(session,p) {
+    if (session.role!=='Admin' && session.role!=='Master') deny();
+    const registrationId = String(p.registration_id || '').trim();
+    const tournamentId = String(p.tournament_id || '').trim();
+    const studentId = String(p.student_id || '').trim();
+    const categories = Array.isArray(p.categories) ? p.categories : [];
+    const feeStatus = String(p.fee_status || 'Pending');
+    if (!categories.length || categories.some(category=>TOURNAMENT_CATEGORIES.indexOf(category)<0) ||
+        new Set(categories).size!==categories.length) {
+      throw new Error('Select one or more valid tournament categories');
+    }
+    if (feeStatus!=='Paid' && feeStatus!=='Pending') throw new Error('Select Paid or Not paid for the tournament fee');
+    const includeTravel = p.include_travel===true || String(p.include_travel).toLowerCase()==='true';
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const student=getManagedStudent(session,studentId);
+      const tournament = getById('Tournaments','tournament_id',tournamentId);
+      if (!tournament) throw new Error('Select a valid tournament');
+      const existing = registrationId
+        ? getById('Tournament_Registrations','registration_id',registrationId)
+        : null;
+      if (registrationId && !existing) throw new Error('Tournament registration not found');
+      if (existing && existing.student_id!==studentId) throw new Error('A tournament registration cannot be moved to another student');
+      if (!existing && tournament.registration_deadline<Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'yyyy-MM-dd')) {
+        throw new Error('Registration deadline has passed');
+      }
+      const duplicate = readAll('Tournament_Registrations').find(record=>
+        record.tournament_id===tournamentId && record.student_id===studentId &&
+        record.registration_id!==registrationId
+      );
+      if (duplicate) throw new Error('This student is already registered for the selected tournament');
+      const eventFee = categories.reduce((total,category)=>{
+        const field=TOURNAMENT_PRICE_FIELDS[category];
+        const participantField=category==='Team Kata' ? 'team_kata_participants'
+          : category==='Team Kumite' ? 'team_kumite_participants'
+          : '';
+        if (participantField) {
+          const participants=Number(tournament[participantField]);
+          if (!Number.isInteger(participants) || participants<1) {
+            throw new Error(`Set the fixed ${category} participant count in the tournament brochure`);
+          }
+        }
+        const legacyFee=String(tournament.tournament_fee || '').trim();
+        const feeText=String(tournament[field] || '').trim() || legacyFee;
+        const fee=feeText==='' ? NaN : Number(feeText);
+        if (!Number.isFinite(fee) || fee<0) throw new Error(`Set a valid ${category} fee for this tournament`);
+        return total+fee;
+      },0);
+      const travelFeeText=String(tournament.travel_fee || '').trim();
+      const travelFee=includeTravel ? (travelFeeText==='' ? NaN : Number(travelFeeText)) : 0;
+      if (!Number.isFinite(travelFee) || travelFee<0) throw new Error('Set a valid travel fee before including it');
+      return upsertLocked('Tournament_Registrations','registration_id',registrationId,{
+        tournament_id:tournamentId,
+        student_id:student.student_id,
+        categories:categories.join('|'),
+        event_fee:eventFee,
+        travel_fee:travelFee,
+        total_fee:eventFee+travelFee,
+        include_travel:includeTravel ? 'TRUE' : 'FALSE',
+        fee_status:feeStatus
+      });
+    } finally {
+      lock.releaseLock();
+    }
+  }
+function deleteTournamentRegistration(session,id) {
+    if (session.role!=='Admin' && session.role!=='Master') deny();
+    const registrationId=String(id || '').trim();
+    if (!registrationId) throw new Error('Tournament registration ID is required');
+    const lock=LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const existing=getById('Tournament_Registrations','registration_id',registrationId);
+      if (!existing) throw new Error('Tournament registration not found');
+      getManagedStudent(session,existing.student_id);
+      deleteById('Tournament_Registrations','registration_id',registrationId);
+    } finally {
+      lock.releaseLock();
+    }
 }
 function saveBeltGrading(p) {
   const studentId = String(p.student_id || '').trim();

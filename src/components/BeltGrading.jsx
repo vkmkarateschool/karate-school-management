@@ -229,9 +229,19 @@ function GradingRegistrationModal({record, students, sessions, brochures, saving
   })
   const student = students.find(item=>item.student_id===data.student_id)
   const brochure = brochures.find(item=>item.branch_id===student?.branch_id)
-  const feeField = BELT_PRICE_FIELDS[data.target_belt]
-  const feeValue = feeField && brochure ? brochure[feeField] : ''
-  const feeReady = feeValue!=='' && feeValue!==null && feeValue!==undefined && Number.isFinite(Number(feeValue)) && Number(feeValue)>=0
+  const previousIndex = BELT_LEVELS.indexOf(data.previous_belt)
+  const targetIndex = BELT_LEVELS.indexOf(data.target_belt)
+  const feeLevels = previousIndex>=0 && targetIndex>previousIndex
+    ? BELT_LEVELS.slice(previousIndex+1,targetIndex+1)
+    : []
+  const feeBreakdown = feeLevels.map(level=>({
+    level,
+    amount:brochure?.[BELT_PRICE_FIELDS[level]]
+  }))
+  const feeReady = feeBreakdown.length>0 && feeBreakdown.every(({amount})=>
+    amount!=='' && amount!==null && amount!==undefined && Number.isFinite(Number(amount)) && Number(amount)>=0
+  )
+  const feeTotal = feeReady ? feeBreakdown.reduce((total,item)=>total+Number(item.amount),0) : ''
   const canSave = feeReady && !!data.previous_belt
   const update = (key,value) => setData(current=>({...current,[key]:value}))
   return <ModalFrame title={`${record.registration_id?'Edit':'Schedule'} student for grading`} onClose={onClose}>
@@ -244,8 +254,8 @@ function GradingRegistrationModal({record, students, sessions, brochures, saving
           <option value="">Select student</option>{students.map(item=><option key={item.student_id} value={item.student_id}>{item.name} ({item.student_id})</option>)}
         </select></label>
         <label className="label">Current belt<input className="input mt-1 bg-slate-50" value={data.previous_belt} readOnly required/>{student&&!data.previous_belt&&<span role="alert" className="mt-1 block text-xs font-normal text-red-700">Update this student's profile belt rank before scheduling.</span>}</label>
-        <label className="label">Test belt<select className="input mt-1" value={data.target_belt} onChange={event=>update('target_belt',event.target.value)} required><option value="">Select test belt</option>{BELT_LEVELS.map(level=><option key={level} value={level}>{level}</option>)}</select></label>
-        <label className="label">Belt fee<input className="input mt-1 bg-slate-50" type="text" value={feeReady?money(feeValue):''} readOnly aria-label="Belt fee from branch brochure"/>{data.target_belt&&!feeReady&&<span role="alert" className="mt-1 block text-xs font-normal text-red-700">Set this test belt price in the branch brochure before scheduling.</span>}</label>
+        <label className="label">Test belt<select className="input mt-1" value={data.target_belt} onChange={event=>update('target_belt',event.target.value)} required><option value="">Select test belt</option>{BELT_LEVELS.slice(Math.max(previousIndex+1,0)).map(level=><option key={level} value={level}>{level}</option>)}</select></label>
+        <label className="label">Belt fee<input className="input mt-1 bg-slate-50" type="text" value={feeReady?money(feeTotal):''} readOnly aria-label={`Total belt fee for ${feeLevels.join(' and ')}`}/>{feeReady&&<span className="mt-1 block text-xs font-normal text-slate-500">{feeBreakdown.map(item=>`${item.level}: ${money(item.amount)}`).join(' + ')}</span>}{data.target_belt&&!feeReady&&<span role="alert" className="mt-1 block text-xs font-normal text-red-700">Set each belt price from {feeLevels.join(' through ')} in the branch brochure before scheduling.</span>}</label>
         <label className="label">Payment status<select className="input mt-1" value={data.fee_status} onChange={event=>update('fee_status',event.target.value)}><option value="Pending">Not paid</option><option value="Paid">Paid</option></select></label>
         <label className="label">Result<select className="input mt-1" value={data.result} onChange={event=>update('result',event.target.value)}><option value="Scheduled">Scheduled</option><option value="Passed">Passed</option><option value="Failed">Failed</option></select></label>
       </div>

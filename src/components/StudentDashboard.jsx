@@ -104,7 +104,7 @@ export default function StudentDashboard() {
           {fees.length === 0 && <p className="py-10 text-center text-slate-400">No fee records</p>}
         </div>
       </section>}/>
-      <Route path="tournaments" element={<TournamentsPage/>}/>
+      <Route path="tournaments" element={<TournamentsPage students={profile?[profile]:[]}/>}/>
       <Route path="belt-grading" element={<BeltGradingPage onSaved={()=>load(false)}/>}/>
       <Route path="belt-fees" element={<BeltBrochurePage branch={branch}/>}/>
       <Route path="*" element={<Navigate to="/student-dashboard/attendance" replace/>}/>

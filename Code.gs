@@ -129,7 +129,7 @@ function handleRequest(p) {
       case 'resetPassword': return json(true, resetPassword(session, p));
       case 'uploadProfilePhoto': return uploadProfilePhoto(session, p);
       case 'profilePhoto': return getProfilePhoto(session, p);
-      case 'deleteStudent': if (session.role !== 'Admin') deny(); deleteById('Students','student_id',p.student_id); return json(true);
+      case 'deleteStudent': return json(true, deleteStudentRecord(session,p.student_id));
       case 'saveAttendance': return json(true, {data:saveAttendance(session,p)});
       case 'saveDailyAttendance': return json(true, {data:saveDailyAttendanceBatch(session,p)});
       case 'saveMonthlyFees': return json(true, {data:saveMonthlyFeesBatch(session,p)});
@@ -403,6 +403,46 @@ function deleteMaster(masterId) {
   } finally {
     lock.releaseLock();
   }
+}
+function deleteStudentRecord(session, studentId) {
+  const id = String(studentId || '');
+  if (!id) throw new Error('Student ID is required');
+  const student = getById('Students','student_id',id);
+  if (!student) throw new Error('Student not found');
+  if (session.role === 'Master') {
+    requireSelectedProfile(session);
+    if (student.master_id !== session.reference_id || student.branch_id !== session.branch_id) deny();
+  } else if (session.role !== 'Admin') {
+    deny();
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    deleteById('Students','student_id',id);
+    writeSheetRecords('Attendance',readAll('Attendance').filter(record=>record.student_id!==id));
+    writeSheetRecords('Daily_Attendance',readAll('Daily_Attendance').filter(record=>record.student_id!==id));
+    writeSheetRecords('Fees',readAll('Fees').filter(record=>record.student_id!==id));
+    writeSheetRecords('Tournament_Registrations',readAll('Tournament_Registrations').filter(record=>record.student_id!==id));
+    writeSheetRecords('Belt_Grading_Registrations',readAll('Belt_Grading_Registrations').filter(record=>record.student_id!==id));
+    writeSheetRecords('Password_Requests',readAll('Password_Requests').filter(record=>record.student_id!==id));
+
+    const remainingStudents = readAll('Students').filter(profile=>normalizeMobile(profile.phone)===normalizeMobile(student.phone));
+    if (!remainingStudents.length) {
+      readAll('Users')
+        .filter(user=>user.role==='Student' && normalizeMobile(user.username)===normalizeMobile(student.phone))
+        .forEach(user=>deleteById('Users','user_id',user.user_id));
+    }
+
+    if (student.photo_file_id) {
+      try { DriveApp.getFileById(student.photo_file_id).setTrashed(true); } catch (error) {
+        Logger.log('Could not trash deleted student profile photo ' + student.photo_file_id + ': ' + error.message);
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return {data:{student_id:id}};
 }
 function deleteBranch(branchId) {
   const id = String(branchId || '');

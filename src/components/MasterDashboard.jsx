@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
-import { LoaderCircle, Plus, Pencil, KeyRound, Download, Printer } from 'lucide-react'
+import { LoaderCircle, Plus, Pencil, Trash2, KeyRound, Download, Printer } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import { calculateStudentAge } from '../services/studentAge'
@@ -80,6 +80,17 @@ export default function MasterDashboard() {
     }
   }
 
+  const deleteStudent = async student => {
+    if (!confirm(`Delete ${student.name}? This will also remove their attendance, fees, registrations, and password requests.`)) return
+    try {
+      await api.post('deleteStudent', {student_id:student.student_id})
+      toast.success('Student deleted')
+      await load()
+    } catch (error) {
+      toast.error(error.message)
+    }
+  }
+
   const exportStudents = exporter => {
     try {
       exporter(filteredStudents, branch?.branch_name || '', profile?.name || '')
@@ -151,7 +162,7 @@ export default function MasterDashboard() {
             <td className="px-4 py-3 font-medium">{student.name}</td><td className="px-4 py-3">{student.age}</td><td className="px-4 py-3">{student.date_of_birth||'-'}</td><td className="px-4 py-3">{student.gender||'-'}</td><td className="px-4 py-3">{student.belt_rank}</td><td className="px-4 py-3">{student.phone}</td><td className="px-4 py-3">{student.father_name||'-'}</td><td className="px-4 py-3">{student.mother_name||'-'}</td>
             <td className="px-4 py-3">{student.address||'-'}</td><td className="px-4 py-3">{student.state||'-'}</td><td className="px-4 py-3">{student.pincode||'-'}</td>
             <td className="px-4 py-3">{student.aadhaar_last4 ? `•••• ${student.aadhaar_last4}` : '-'}</td><td className="px-4 py-3">{student.join_date}</td>
-            <td className="px-4 py-3"><div className="flex gap-3"><button type="button" onClick={()=>setModal(student)} className="text-crimson" aria-label={`Edit ${student.name}`}><Pencil size={17}/></button><button type="button" onClick={()=>resetStudentPassword(student.student_id)} className="text-slate-500 hover:text-crimson" aria-label={`Reset ${student.name}'s password`}><KeyRound size={17}/></button></div></td>
+            <td className="px-4 py-3"><div className="flex gap-3"><button type="button" onClick={()=>setModal(student)} className="text-crimson" aria-label={`Edit ${student.name}`}><Pencil size={17}/></button><button type="button" onClick={()=>resetStudentPassword(student.student_id)} className="text-slate-500 hover:text-crimson" aria-label={`Reset ${student.name}'s password`}><KeyRound size={17}/></button><button type="button" onClick={()=>deleteStudent(student)} className="text-slate-400 hover:text-crimson" aria-label={`Delete ${student.name}`}><Trash2 size={17}/></button></div></td>
           </tr>)}</tbody>
         </table>{filteredStudents.length===0&&<p className="py-10 text-center text-slate-400">{students.length?'No students match the filters':'No assigned students'}</p>}</div>
       </section>}/>

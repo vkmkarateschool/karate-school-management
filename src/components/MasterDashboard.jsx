@@ -91,26 +91,26 @@ export default function MasterDashboard() {
     }
   }
 
+  const matchesSearch = (value, search) => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())
+  const filteredStudents = students.filter(student =>
+    (!genderFilter || student.gender === genderFilter) &&
+    (!beltFilter || student.belt_rank === beltFilter) &&
+    matchesSearch([
+      student.name, student.age, student.date_of_birth, student.gender, student.belt_rank,
+      student.phone, student.father_name, student.mother_name, student.address,
+      student.state, student.pincode, student.aadhaar_last4, student.join_date
+    ].join(' '), studentSearch)
+  )
+  const filteredResetRequests = resetRequests.filter(request =>
+    matchesSearch([request.student_name, request.mobile, request.created_at, request.status].join(' '), resetSearch)
+  )
+
   const exportStudents = exporter => {
     try {
       exporter(filteredStudents, branch?.branch_name || '', profile?.name || '')
     } catch (error) {
       toast.error(error.message)
     }
-
-    const matchesSearch = (value, search) => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())
-    const filteredStudents = students.filter(student =>
-      (!genderFilter || student.gender === genderFilter) &&
-      (!beltFilter || student.belt_rank === beltFilter) &&
-      matchesSearch([
-        student.name, student.age, student.date_of_birth, student.gender, student.belt_rank,
-        student.phone, student.father_name, student.mother_name, student.address,
-        student.state, student.pincode, student.aadhaar_last4, student.join_date
-      ].join(' '), studentSearch)
-    )
-    const filteredResetRequests = resetRequests.filter(request =>
-      matchesSearch([request.student_name, request.mobile, request.created_at, request.status].join(' '), resetSearch)
-    )
   }
 
   if (loading) return <div className="grid min-h-[70vh] place-items-center"><LoaderCircle className="animate-spin text-crimson"/></div>

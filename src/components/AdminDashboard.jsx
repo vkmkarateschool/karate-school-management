@@ -8,8 +8,9 @@ import ProfilePhotoUploadStatus from './ProfilePhotoUploadStatus'
 import ProfilePhoto from './ProfilePhoto'
 import TemporaryCredentials from './TemporaryCredentials'
 import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
+import { BeltGradingPage, TournamentsPage } from './SchoolEvents'
 
-const tabs = ['Overview', 'Branches', 'Masters', 'Students', 'Attendance', 'Fees']
+const tabs = ['Overview', 'Branches', 'Masters', 'Students', 'Attendance', 'Fees', 'Tournaments', 'Belt Grading']
 const MASTER_UNAVAILABLE_OPTION = '__master_unavailable__'
 
 export default function AdminDashboard() {
@@ -140,6 +141,8 @@ export default function AdminDashboard() {
       {tab === 'Attendance' && <AttendanceRegister students={registerStudents} branches={branches}/>}
       {tab === 'Fees' && <MonthlyFeesRegister students={registerStudents} branches={branches} onSaved={()=>load(false)}/>}
     </div>}
+    {tab === 'Tournaments' && <TournamentsPage canManage/>}
+    {tab === 'Belt Grading' && <BeltGradingPage students={students} canManage onSaved={()=>load(false)}/>}
     {modal && <RecordModal modal={modal} branches={branches} masters={masters} students={students} onSave={save} onClose={()=>setModal(null)}/>}
     <TemporaryCredentials credentials={credentials} onClose={()=>setCredentials(null)}/>
   </main>

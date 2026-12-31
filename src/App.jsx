@@ -26,7 +26,7 @@ function Layout({ children, role }) {
   return <div className="min-h-screen">
     <header className="sticky top-0 z-20 border-b border-slate-800 bg-slateink text-white">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-lg bg-crimson"><img src={`${import.meta.env.BASE_URL}karate.avif`} alt="" className="h-8 w-8 object-contain"/></div><div><p className="font-bold leading-tight">VKM Karate School</p><p className="text-xs text-slate-400">Management Portal</p></div></div>
+        <div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-lg bg-crimson"><img src={`${import.meta.env.BASE_URL}karate.avif`} alt="" className="h-8 w-8 object-contain"/></div><div><p className="max-w-[11rem] text-xs font-bold leading-tight sm:max-w-none sm:text-sm">வா. கா. மு. கராத்தே பயிற்சி பள்ளி.</p><p className="text-xs text-slate-400">Management Portal</p></div></div>
         <div className="flex items-center gap-2"><span className="hidden rounded-full bg-slate-800 px-3 py-1 text-xs sm:block">{role}</span><button onClick={() => setPasswordDialog(true)} aria-label="Change Password" className="flex items-center gap-2 rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-800"><KeyRound size={16}/><span className="hidden sm:inline">Change Password</span></button><button onClick={logout} className="rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-800">Logout</button></div>
       </div>
     </header>{children}

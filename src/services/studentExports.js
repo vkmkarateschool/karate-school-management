@@ -70,7 +70,7 @@ function reportHtml(students, branchName, masterName) {
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>VKM Karate School - Student Directory</title>
+  <title>வா. கா. மு. கராத்தே பயிற்சி பள்ளி. - Student Directory</title>
   <style>
     @page { size: landscape; margin: 10mm; }
     body { color: #172033; font: 10px Arial, sans-serif; }
@@ -85,7 +85,7 @@ function reportHtml(students, branchName, masterName) {
   </style>
 </head>
 <body>
-  <h1>VKM Karate School - Student Directory</h1>
+  <h1>வா. கா. மு. கராத்தே பயிற்சி பள்ளி. - Student Directory</h1>
   <p>Master: ${escapeHtml(masterName)} · Branch: ${escapeHtml(branchName)} · Generated: ${escapeHtml(new Date().toLocaleDateString())}</p>
   <table><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table>
   <p class="privacy-note">Contains private student information. Share only with authorized school staff.</p>

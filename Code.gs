@@ -1,5 +1,5 @@
 const CACHE_TTL = 21600;
-const SHEET_SCHEMA_VERSION = '7'; // Increment when SCHEMAS changes.
+const SHEET_SCHEMA_VERSION = '8'; // Increment when SCHEMAS changes.
 const SCHEMAS = {
   Users:['user_id','username','password_hash','password_salt','role','reference_id','must_change_password'],
   Branches:['branch_id','branch_name','location','contact_number'],
@@ -9,6 +9,8 @@ const SCHEMAS = {
   Attendance:['attendance_id','student_id','month_year','attendance_days','total_classes'],
   Daily_Attendance:['attendance_id','student_id','attendance_date','attendance_status'],
   Fees:['fee_id','student_id','month_year','fee_amount','fee_status','payment_date'],
+  Tournaments:['tournament_id','name','event_date','location','registration_deadline','tournament_fee','travel_fee'],
+  Belt_Gradings:['grading_id','student_id','grading_date','previous_belt','target_belt','awarded_belt','result','grading_fee','fee_status'],
   Password_Requests:['request_id','student_id','mobile','master_id','created_at','status']
 };
 const SEQUENTIAL_ID_CONFIG = {
@@ -52,6 +54,8 @@ function handleRequest(p) {
       case 'attendance':
       case 'dailyAttendance': return json(true, {data:readManagedDailyAttendance(session,p.attendance_date)});
       case 'fees': return json(true, {data:readManagedMonthlyRecords('Fees', session,p.month_year)});
+      case 'tournaments': return json(true, {data:readAll('Tournaments').sort((left,right)=>left.event_date.localeCompare(right.event_date))});
+      case 'beltGradings': return json(true, {data:readManagedBeltGradings(session)});
       case 'masterDashboard':
         if (session.role !== 'Master') deny();
         requireSelectedProfile(session);
@@ -92,6 +96,10 @@ function handleRequest(p) {
       case 'saveDailyAttendance': return json(true, {data:saveDailyAttendanceBatch(session,p)});
       case 'saveMonthlyFees': return json(true, {data:saveMonthlyFeesBatch(session,p)});
       case 'saveFee': return json(true, {data:saveFee(session,p)});
+      case 'saveTournament': if (session.role !== 'Admin') deny(); return json(true, {data:saveTournament(p)});
+      case 'deleteTournament': if (session.role !== 'Admin') deny(); deleteTournament(p.tournament_id); return json(true);
+      case 'saveBeltGrading': if (session.role !== 'Admin') deny(); return json(true, {data:saveBeltGrading(p)});
+      case 'deleteBeltGrading': if (session.role !== 'Admin') deny(); deleteBeltGrading(p.grading_id); return json(true);
       default: throw new Error('Unknown action: ' + action);
     }
   } catch (err) { return json(false, null, err.message || String(err)); }
@@ -410,6 +418,123 @@ function readManagedMonthlyRecords(name,session,monthYear) {
     records = records.filter(record=>record.month_year===month);
   }
   return records;
+}
+function readManagedBeltGradings(session) {
+  let students;
+  if (session.role === 'Admin') {
+    students = readAll('Students');
+  } else if (session.role === 'Master') {
+    requireSelectedProfile(session);
+    students = readAll('Students').filter(student=>
+      student.master_id===session.reference_id && student.branch_id===session.branch_id
+    );
+  } else if (session.role === 'Student') {
+    requireSelectedProfile(session);
+    students = readAll('Students').filter(student=>student.student_id===session.reference_id);
+  } else {
+    deny();
+  }
+  const studentById = Object.create(null);
+  students.forEach(student=>{studentById[student.student_id]=student;});
+  return readAll('Belt_Gradings')
+    .filter(record=>studentById[record.student_id])
+    .map(record=>({...record,student_name:studentById[record.student_id].name}))
+    .sort((left,right)=>right.grading_date.localeCompare(left.grading_date));
+}
+function saveTournament(p) {
+  const name = String(p.name || '').trim();
+  const location = String(p.location || '').trim();
+  if (!name) throw new Error('Tournament name is required');
+  if (!location) throw new Error('Tournament location is required');
+  const eventDate = validateAttendanceDate(p.event_date);
+  const registrationDeadline = validateAttendanceDate(p.registration_deadline);
+  if (registrationDeadline > eventDate) throw new Error('Registration deadline cannot be after the tournament date');
+  const tournamentFee = Number(p.tournament_fee);
+  if (p.tournament_fee===null || p.tournament_fee===undefined ||
+      String(p.tournament_fee).trim()==='' || !Number.isFinite(tournamentFee) || tournamentFee<0) {
+    throw new Error('Tournament fee must be a non-negative number');
+  }
+  const travelFeeText = String(p.travel_fee === null || p.travel_fee === undefined ? '' : p.travel_fee).trim();
+  const travelFee = travelFeeText==='' ? '' : Number(travelFeeText);
+  if (travelFeeText!=='' && (!Number.isFinite(travelFee) || travelFee<0)) {
+    throw new Error('Travel fee must be a non-negative number');
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    return upsertLocked('Tournaments','tournament_id',String(p.tournament_id || ''),{
+      name:name,
+      event_date:eventDate,
+      location:location,
+      registration_deadline:registrationDeadline,
+      tournament_fee:tournamentFee,
+      travel_fee:travelFee
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deleteTournament(id) {
+  const tournamentId = String(id || '').trim();
+  if (!tournamentId) throw new Error('Tournament ID is required');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    deleteById('Tournaments','tournament_id',tournamentId);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function saveBeltGrading(p) {
+  const studentId = String(p.student_id || '').trim();
+  const student = getById('Students','student_id',studentId);
+  if (!student) throw new Error('Select a valid student');
+  const gradingDate = validateAttendanceDate(p.grading_date);
+  const previousBelt = String(p.previous_belt || '').trim();
+  const targetBelt = String(p.target_belt || '').trim();
+  const result = String(p.result || '');
+  const feeStatus = String(p.fee_status || '');
+  const gradingFee = Number(p.grading_fee);
+  if (!previousBelt) throw new Error('Current belt is required');
+  if (!targetBelt) throw new Error('Target belt is required');
+  if (['Scheduled','Passed','Failed'].indexOf(result)<0) throw new Error('Select Scheduled, Passed, or Failed');
+  if (p.grading_fee===null || p.grading_fee===undefined ||
+      String(p.grading_fee).trim()==='' || !Number.isFinite(gradingFee) || gradingFee<0) {
+    throw new Error('Belt-grading fee must be a non-negative number');
+  }
+  if (feeStatus!=='Paid' && feeStatus!=='Pending') throw new Error('Select Paid or Not paid for the belt-grading fee');
+  const awardedBelt = result==='Passed' ? String(p.awarded_belt || targetBelt).trim() : '';
+  if (result==='Passed' && !awardedBelt) throw new Error('Awarded belt is required when the student passes');
+  const gradingId = String(p.grading_id || '').trim();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const saved = upsertLocked('Belt_Gradings','grading_id',gradingId,{
+      student_id:studentId,
+      grading_date:gradingDate,
+      previous_belt:previousBelt,
+      target_belt:targetBelt,
+      awarded_belt:awardedBelt,
+      result:result,
+      grading_fee:gradingFee,
+      fee_status:feeStatus
+    });
+    if (result==='Passed') upsertLocked('Students','student_id',studentId,{belt_rank:awardedBelt});
+    return saved;
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deleteBeltGrading(id) {
+  const gradingId = String(id || '').trim();
+  if (!gradingId) throw new Error('Grading record ID is required');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    deleteById('Belt_Gradings','grading_id',gradingId);
+  } finally {
+    lock.releaseLock();
+  }
 }
 function validateRosterBatch(session,records) {
   if (!Array.isArray(records) || !records.length) throw new Error('No student records were provided');

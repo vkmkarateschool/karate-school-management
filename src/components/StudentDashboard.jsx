@@ -4,6 +4,7 @@ import { LoaderCircle, MapPin, Award } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import ProfilePhoto from './ProfilePhoto'
+import { BeltGradingPage, TournamentsPage } from './SchoolEvents'
 
 export default function StudentDashboard() {
   const [loading, setLoading] = useState(true)
@@ -60,6 +61,8 @@ export default function StudentDashboard() {
       <div className="flex min-w-max gap-1 rounded-xl bg-slate-200 p-1">
         <NavLink to="/student-dashboard/attendance" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Attendance</NavLink>
         <NavLink to="/student-dashboard/fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Fees</NavLink>
+        <NavLink to="/student-dashboard/tournaments" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournaments</NavLink>
+        <NavLink to="/student-dashboard/belt-grading" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Grading</NavLink>
       </div>
     </nav>
     <Routes>
@@ -99,6 +102,8 @@ export default function StudentDashboard() {
           {fees.length === 0 && <p className="py-10 text-center text-slate-400">No fee records</p>}
         </div>
       </section>}/>
+      <Route path="tournaments" element={<TournamentsPage/>}/>
+      <Route path="belt-grading" element={<BeltGradingPage/>}/>
       <Route path="*" element={<Navigate to="/student-dashboard/attendance" replace/>}/>
     </Routes>
   </main>

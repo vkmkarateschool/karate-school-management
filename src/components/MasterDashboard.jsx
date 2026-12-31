@@ -10,6 +10,7 @@ import { downloadStudentCsv, printStudentReport } from '../services/studentExpor
 import ProfilePhoto from './ProfilePhoto'
 import TemporaryCredentials from './TemporaryCredentials'
 import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
+import { BeltGradingPage, TournamentsPage } from './SchoolEvents'
 
 export default function MasterDashboard() {
   const [loading, setLoading] = useState(true)
@@ -106,6 +107,8 @@ export default function MasterDashboard() {
         <NavLink to="/master-dashboard/students" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Students</NavLink>
         <NavLink to="/master-dashboard/attendance" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Attendance</NavLink>
         <NavLink to="/master-dashboard/fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Fees</NavLink>
+        <NavLink to="/master-dashboard/tournaments" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournaments</NavLink>
+        <NavLink to="/master-dashboard/belt-grading" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Grading</NavLink>
       </div>
     </nav>
     <Routes>
@@ -125,6 +128,8 @@ export default function MasterDashboard() {
       </section>}/>
       <Route path="attendance" element={<AttendanceRegister students={students} branchName={branch?.branch_name || ''}/>}/>
       <Route path="fees" element={<MonthlyFeesRegister students={students} branchName={branch?.branch_name || ''}/>}/>
+      <Route path="tournaments" element={<TournamentsPage/>}/>
+      <Route path="belt-grading" element={<BeltGradingPage/>}/>
       <Route path="*" element={<Navigate to="/master-dashboard/students" replace/>}/>
     </Routes>
     {modal && <StudentModal student={modal} onClose={()=>setModal(null)} onSave={saveStudent}/>}

@@ -4,7 +4,7 @@ import { LoaderCircle, MapPin, Award } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import ProfilePhoto from './ProfilePhoto'
-import { TournamentsPage } from './SchoolEvents'
+import { TournamentBrochurePage, TournamentsPage } from './SchoolEvents'
 import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
 
 export default function StudentDashboard() {
@@ -65,6 +65,7 @@ export default function StudentDashboard() {
         <NavLink to="/student-dashboard/attendance" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Attendance</NavLink>
         <NavLink to="/student-dashboard/fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Fees</NavLink>
         <NavLink to="/student-dashboard/tournaments" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournaments</NavLink>
+        <NavLink to="/student-dashboard/tournament-fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournament Fees</NavLink>
         <NavLink to="/student-dashboard/belt-grading" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Grading</NavLink>
         <NavLink to="/student-dashboard/belt-fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Fees</NavLink>
       </div>
@@ -106,7 +107,8 @@ export default function StudentDashboard() {
           {fees.length === 0 && <p className="py-10 text-center text-slate-400">No fee records</p>}
         </div>
       </section>}/>
-      <Route path="tournaments" element={<TournamentsPage students={profile?[profile]:[]} branch={branch}/>}/>
+      <Route path="tournaments" element={<TournamentsPage students={profile?[profile]:[]}/>}/>
+      <Route path="tournament-fees" element={<TournamentBrochurePage branch={branch}/>}/>
       <Route path="belt-grading" element={<BeltGradingPage onSaved={()=>load(false)}/>}/>
       <Route path="belt-fees" element={<BeltBrochurePage branch={branch}/>}/>
       <Route path="*" element={<Navigate to="/student-dashboard/attendance" replace/>}/>

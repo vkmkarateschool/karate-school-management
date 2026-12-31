@@ -27,7 +27,7 @@ const TEAM_PARTICIPANT_FIELDS = {
   'Team Kumite':'team_kumite_participants'
 }
 
-export function TournamentsPage({students = [], branches = [], branch = null, isAdmin = false, canManage = false, canManageFees = false, canRegister = false}) {
+export function TournamentsPage({students = [], canManage = false, canRegister = false}) {
   const [tournaments, setTournaments] = useState([])
   const [brochures, setBrochures] = useState([])
   const [registrations, setRegistrations] = useState([])
@@ -86,19 +86,6 @@ export function TournamentsPage({students = [], branches = [], branch = null, is
       setSaving(false)
     }
   }
-  const saveBrochure = async data => {
-    if (saving) return
-    setSaving(true)
-    try {
-      await api.post('saveTournamentBrochure', data)
-      toast.success('Tournament brochure saved')
-      await load()
-    } catch (error) {
-      toast.error(error.message)
-    } finally {
-      setSaving(false)
-    }
-  }
   const remove = async tournament => {
     if (!confirm(`Delete ${tournament.name}?`)) return
     try {
@@ -123,7 +110,7 @@ export function TournamentsPage({students = [], branches = [], branch = null, is
   const today = localDate()
   const upcoming = tournaments.filter(tournament => tournament.event_date >= today)
   const history = tournaments.filter(tournament => tournament.event_date < today)
-  const canExport = canManage || canManageFees || canRegister
+  const canExport = canManage || canRegister
   return <div className="space-y-6">
     {canManage && <div className="flex justify-end"><button type="button" onClick={() => setEventModal({})} className="btn-primary"><Plus size={17}/>Add tournament</button></div>}
     {loading
@@ -132,17 +119,6 @@ export function TournamentsPage({students = [], branches = [], branch = null, is
       : <>
         <TournamentTable title="Upcoming tournaments" records={upcoming} registrations={registrations} canManage={canManage} canRegister={canRegister} canExport={canExport} onEdit={setEventModal} onDelete={remove} onRegister={tournament=>setRegistrationModal({tournament})}/>
         {history.length > 0 && <TournamentTable title="Tournament history" records={history} registrations={registrations} canManage={canManage} canRegister={canRegister} canExport={canExport} onEdit={setEventModal} onDelete={remove} onRegister={tournament=>setRegistrationModal({tournament})}/>}
-        <TournamentBrochureSection
-          tournaments={tournaments}
-          brochures={brochures}
-          branches={branches}
-          branch={branch}
-          isAdmin={isAdmin}
-          canManage={canManageFees}
-          canExport={canExport}
-          saving={saving}
-          onSave={saveBrochure}
-        />
         <TournamentRegistrationTable
           title="Student tournament registrations"
           records={registrations}
@@ -164,6 +140,61 @@ export function TournamentsPage({students = [], branches = [], branch = null, is
       onSave={saveRegistration}
     />}
   </div>
+}
+
+export function TournamentBrochurePage({branches = [], branch = null, isAdmin = false, canManage = false}) {
+  const [tournaments, setTournaments] = useState([])
+  const [brochures, setBrochures] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const load = async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const [tournamentResult, brochureResult] = await Promise.all([
+        api.get('tournaments'),
+        api.get('tournamentBrochures')
+      ])
+      setTournaments(tournamentResult.data || [])
+      setBrochures(brochureResult.data || [])
+    } catch (error) {
+      setLoadError(error.message)
+      toast.error(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => { load() }, [])
+
+  const save = async data => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await api.post('saveTournamentBrochure', data)
+      toast.success('Tournament brochure saved')
+      await load()
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) return <LoadingCard label="Loading tournament fee brochures..."/>
+  if (loadError) return <LoadErrorCard message={loadError}/>
+  return <TournamentBrochureSection
+    tournaments={tournaments}
+    brochures={brochures}
+    branches={branches}
+    branch={branch}
+    isAdmin={isAdmin}
+    canManage={canManage}
+    canExport={canManage}
+    saving={saving}
+    onSave={save}
+  />
 }
 
 function TournamentTable({title, records, registrations, canManage, canRegister, canExport, onEdit, onDelete, onRegister}) {

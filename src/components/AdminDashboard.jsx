@@ -9,11 +9,11 @@ import ProfilePhotoUploadStatus from './ProfilePhotoUploadStatus'
 import ProfilePhoto from './ProfilePhoto'
 import TemporaryCredentials from './TemporaryCredentials'
 import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
-import { TournamentsPage } from './SchoolEvents'
+import { TournamentBrochurePage, TournamentsPage } from './SchoolEvents'
 import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
 import ReportExportButtons from './ReportExportButtons'
 
-const tabs = ['Overview', 'Branches', 'Masters', 'Students', 'Attendance', 'Fees', 'Tournaments', 'Belt Grading', 'Belt Fees']
+const tabs = ['Overview', 'Branches', 'Masters', 'Students', 'Attendance', 'Fees', 'Tournaments', 'Tournament Fees', 'Belt Grading', 'Belt Fees']
 const MASTER_UNAVAILABLE_OPTION = '__master_unavailable__'
 
 export default function AdminDashboard() {
@@ -152,7 +152,8 @@ export default function AdminDashboard() {
       {tab === 'Attendance' && <AttendanceRegister students={registerStudents} branches={branches} canExport/>}
       {tab === 'Fees' && <MonthlyFeesRegister students={registerStudents} branches={branches} onSaved={()=>load(false)} canExport/>}
     </div>}
-    {tab === 'Tournaments' && <TournamentsPage students={students} branches={branches} isAdmin canManage canManageFees canRegister/>}
+    {tab === 'Tournaments' && <TournamentsPage students={students} canManage canRegister/>}
+    {tab === 'Tournament Fees' && <TournamentBrochurePage branches={branches} isAdmin canManage/>}
     {tab === 'Belt Grading' && <BeltGradingPage students={students} canAnnounce canRegister onSaved={()=>load(false)}/>}
     {tab === 'Belt Fees' && <BeltBrochurePage branches={branches} isAdmin canManage canExport/>}
     {modal && <RecordModal modal={modal} branches={branches} masters={masters} students={students} onSave={save} onClose={()=>setModal(null)}/>}

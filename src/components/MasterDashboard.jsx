@@ -12,7 +12,7 @@ import ReportExportButtons from './ReportExportButtons'
 import ProfilePhoto from './ProfilePhoto'
 import TemporaryCredentials from './TemporaryCredentials'
 import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
-import { TournamentsPage } from './SchoolEvents'
+import { TournamentBrochurePage, TournamentsPage } from './SchoolEvents'
 import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
 
 export default function MasterDashboard() {
@@ -111,6 +111,7 @@ export default function MasterDashboard() {
         <NavLink to="/master-dashboard/attendance" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Attendance</NavLink>
         <NavLink to="/master-dashboard/fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Fees</NavLink>
         <NavLink to="/master-dashboard/tournaments" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournaments</NavLink>
+        <NavLink to="/master-dashboard/tournament-fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Tournament Fees</NavLink>
         <NavLink to="/master-dashboard/belt-grading" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Grading</NavLink>
         <NavLink to="/master-dashboard/belt-fees" className={({isActive})=>`rounded-lg px-4 py-2 text-sm font-semibold ${isActive?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>Belt Fees</NavLink>
       </div>
@@ -132,7 +133,8 @@ export default function MasterDashboard() {
       </section>}/>
       <Route path="attendance" element={<AttendanceRegister students={students} branchName={branch?.branch_name || ''} canExport/>}/>
       <Route path="fees" element={<MonthlyFeesRegister students={students} branchName={branch?.branch_name || ''} canExport/>}/>
-      <Route path="tournaments" element={<TournamentsPage students={students} branch={branch} canManageFees canRegister/>}/>
+      <Route path="tournaments" element={<TournamentsPage students={students} canRegister/>}/>
+      <Route path="tournament-fees" element={<TournamentBrochurePage branch={branch} canManage/>}/>
       <Route path="belt-grading" element={<BeltGradingPage students={students} canRegister onSaved={()=>load(false)}/>}/>
       <Route path="belt-fees" element={<BeltBrochurePage branch={branch} canManage canExport/>}/>
       <Route path="*" element={<Navigate to="/master-dashboard/students" replace/>}/>

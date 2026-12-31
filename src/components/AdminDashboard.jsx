@@ -12,6 +12,7 @@ import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
 import { TournamentBrochurePage, TournamentsPage } from './SchoolEvents'
 import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
 import ReportExportButtons from './ReportExportButtons'
+import TableFilter from './TableFilter'
 
 const tabs = ['Overview', 'Branches', 'Masters', 'Students', 'Attendance', 'Fees', 'Tournaments', 'Tournament Fees', 'Belt Grading', 'Belt Fees']
 const MASTER_UNAVAILABLE_OPTION = '__master_unavailable__'
@@ -25,6 +26,12 @@ export default function AdminDashboard() {
   const [students, setStudents] = useState([])
   const [branchFilter, setBranchFilter] = useState('')
   const [studentFilter, setStudentFilter] = useState('')
+  const [branchSearch, setBranchSearch] = useState('')
+  const [masterSearch, setMasterSearch] = useState('')
+  const [masterBranchFilter, setMasterBranchFilter] = useState('')
+  const [studentSearch, setStudentSearch] = useState('')
+  const [studentBranchFilter, setStudentBranchFilter] = useState('')
+  const [studentMasterFilter, setStudentMasterFilter] = useState('')
   const [modal, setModal] = useState(null)
   const [credentials, setCredentials] = useState(null)
   const [photoUpload, setPhotoUpload] = useState(null)
@@ -114,32 +121,53 @@ export default function AdminDashboard() {
     (!branchFilter || student.branch_id===branchFilter) &&
     (!studentFilter || student.student_id===studentFilter)
   )
+  const matchesSearch = (value, search) => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())
+  const filteredBranches = branches.filter(branch =>
+    matchesSearch([branch.branch_name, branch.location, branch.contact_number].join(' '), branchSearch)
+  )
+  const filteredMasters = masters.filter(master => {
+    const branchIds = master.branch_ids || [master.branch_id]
+    const branchNames = branchIds.map(id => branches.find(branch => branch.branch_id === id)?.branch_name).filter(Boolean).join(' ')
+    return (!masterBranchFilter || branchIds.includes(masterBranchFilter)) &&
+      matchesSearch([master.name, master.phone, master.father_name, master.belt_rank, branchNames, master.aadhaar_last4].join(' '), masterSearch)
+  })
+  const filteredStudents = students.filter(student =>
+    (!studentBranchFilter || student.branch_id === studentBranchFilter) &&
+    (!studentMasterFilter || student.master_id === studentMasterFilter) &&
+    matchesSearch([
+      student.name, student.phone, student.age, student.date_of_birth, student.gender,
+      student.father_name, student.mother_name, student.address, student.state,
+      student.pincode, student.aadhaar_last4,
+      branches.find(branch => branch.branch_id === student.branch_id)?.branch_name,
+      masters.find(master => master.master_id === student.master_id)?.name
+    ].join(' '), studentSearch)
+  )
 
   if (loading) return <div className="grid min-h-[70vh] place-items-center"><LoaderCircle className="animate-spin text-crimson"/></div>
   return <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
     <ProfilePhotoUploadStatus status={photoUpload}/>
     <div className="mb-6 overflow-x-auto"><nav className="flex min-w-max gap-1 rounded-xl bg-slate-200 p-1">{tabs.map(item=><button key={item} onClick={()=>setTab(item)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===item?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>{item}</button>)}</nav></div>
     {tab === 'Overview' && <div className="space-y-4"><div className="flex justify-end"><ReportExportButtons title="Admin overview" filename="vkm-admin-overview" headings={['Metric','Value']} rows={ [['Total Branches',stats.branches],['Total Masters',stats.masters],['Total Students',stats.students],['Pending Fees',stats.pendingFees]] }/></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Stat icon={Building2} label="Total Branches" value={stats.branches}/><Stat icon={Users} label="Total Masters" value={stats.masters}/><Stat icon={GraduationCap} label="Total Students" value={stats.students}/><Stat icon={CircleDollarSign} label="Pending Fees" value={stats.pendingFees}/></div></div>}
-    {tab === 'Branches' && <Section title="Branches" action={() => setModal({type:'Branch'})} headers={['Name','Location','Contact','Actions']} rows={branches.map(branch=>[branch.branch_name,branch.location,branch.contact_number,<Actions key={branch.branch_id} onEdit={()=>setModal({type:'Branch',data:branch})} onDelete={()=>remove('Branch',branch.branch_id)}/>])} exportHeadings={['Branch ID','Name','Location','Contact']} exportRows={branches.map(branch=>[branch.branch_id,branch.branch_name,branch.location,branch.contact_number])}/>}
-    {tab === 'Masters' && <Section title="Masters" action={() => setModal({type:'Master'})} headers={['Photo','Name','Login ID','Father','Belt Rank','Branch','Aadhaar (last 4)','Actions']} rows={masters.map(master=>[
+    {tab === 'Branches' && <Section title="Branches" action={() => setModal({type:'Branch'})} search={branchSearch} onSearch={setBranchSearch} searchPlaceholder="Search branches..." totalCount={branches.length} headers={['Name','Location','Contact','Actions']} rows={filteredBranches.map(branch=>[branch.branch_name,branch.location,branch.contact_number,<Actions key={branch.branch_id} onEdit={()=>setModal({type:'Branch',data:branch})} onDelete={()=>remove('Branch',branch.branch_id)}/>])} exportHeadings={['Branch ID','Name','Location','Contact']} exportRows={filteredBranches.map(branch=>[branch.branch_id,branch.branch_name,branch.location,branch.contact_number])}/>}
+    {tab === 'Masters' && <Section title="Masters" action={() => setModal({type:'Master'})} search={masterSearch} onSearch={setMasterSearch} searchPlaceholder="Search masters..." totalCount={masters.length} filter={<label className="label">Branch<select className="input mt-1 min-w-44" value={masterBranchFilter} onChange={event=>setMasterBranchFilter(event.target.value)}><option value="">All branches</option>{branches.map(branch=><option key={branch.branch_id} value={branch.branch_id}>{branch.branch_name}</option>)}</select></label>} headers={['Photo','Name','Login ID','Father','Belt Rank','Branch','Aadhaar (last 4)','Actions']} rows={filteredMasters.map(master=>[
       <ProfilePhoto key={master.master_id} entity="master" profileId={master.master_id} fileId={master.photo_file_id} alt={`${master.name} profile`} className="h-10 w-10"/>,
       master.name,master.phone,master.father_name||'-',master.belt_rank,
       (master.branch_ids || [master.branch_id]).map(id=>branches.find(branch=>branch.branch_id===id)?.branch_name).filter(Boolean).join(', ')||'-',
       master.aadhaar_last4 ? `•••• ${master.aadhaar_last4}` : '-',
       <Actions key={`actions-${master.master_id}`} onEdit={()=>setModal({type:'Master',data:master})} onDelete={()=>remove('Master',master.master_id)} onReset={()=>resetPassword('Master',master.phone)}/>
-    ])} exportHeadings={['Master ID','Name','Login ID','Father','Belt Rank','Branch','Aadhaar (last 4)']} exportRows={masters.map(master=>[
+    ])} exportHeadings={['Master ID','Name','Login ID','Father','Belt Rank','Branch','Aadhaar (last 4)']} exportRows={filteredMasters.map(master=>[
       master.master_id,master.name,master.phone,master.father_name||'',master.belt_rank,
       (master.branch_ids || [master.branch_id]).map(id=>branches.find(branch=>branch.branch_id===id)?.branch_name).filter(Boolean).join(', '),
       master.aadhaar_last4||''
     ])}/>}
-    {tab === 'Students' && <Section title="Students" action={() => setModal({type:'Student'})} headers={['Photo','Name','Login ID','Age','Date of Birth','Gender','Father','Mother','Address','State / UT','Pincode','Branch','Master','Aadhaar (last 4)','Actions']} rows={students.map(student=>[
+    {tab === 'Students' && <Section title="Students" action={() => setModal({type:'Student'})} search={studentSearch} onSearch={setStudentSearch} searchPlaceholder="Search students..." totalCount={students.length} filter={<><label className="label">Branch<select className="input mt-1 min-w-44" value={studentBranchFilter} onChange={event=>{setStudentBranchFilter(event.target.value);setStudentMasterFilter('')}}><option value="">All branches</option>{branches.map(branch=><option key={branch.branch_id} value={branch.branch_id}>{branch.branch_name}</option>)}</select></label><label className="label">Master<select className="input mt-1 min-w-44" value={studentMasterFilter} onChange={event=>setStudentMasterFilter(event.target.value)}><option value="">All masters</option>{masters.filter(master=>!studentBranchFilter||(master.branch_ids||[master.branch_id]).includes(studentBranchFilter)).map(master=><option key={master.master_id} value={master.master_id}>{master.name}</option>)}</select></label></>} headers={['Photo','Name','Login ID','Age','Date of Birth','Gender','Father','Mother','Address','State / UT','Pincode','Branch','Master','Aadhaar (last 4)','Actions']} rows={filteredStudents.map(student=>[
       <ProfilePhoto key={student.student_id} entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/>,
       student.name,student.phone,student.age,student.date_of_birth||'-',student.gender||'-',student.father_name||'-',student.mother_name||'-',student.address||'-',student.state||'-',student.pincode||'-',
       branches.find(branch=>branch.branch_id===student.branch_id)?.branch_name||'-',
       masters.find(master=>master.master_id===student.master_id)?.name||'-',
       student.aadhaar_last4 ? `•••• ${student.aadhaar_last4}` : '-',
       <Actions key={`actions-${student.student_id}`} onEdit={()=>setModal({type:'Student',data:student})} onDelete={()=>remove('Student',student.student_id)} onReset={()=>resetPassword('Student',student.phone)}/>
-    ])} exportHeadings={['Student ID','Name','Login ID','Age','Date of Birth','Gender','Father','Mother','Address','State / UT','Pincode','Branch','Master','Aadhaar (last 4)']} exportRows={students.map(student=>[
+    ])} exportHeadings={['Student ID','Name','Login ID','Age','Date of Birth','Gender','Father','Mother','Address','State / UT','Pincode','Branch','Master','Aadhaar (last 4)']} exportRows={filteredStudents.map(student=>[
       student.student_id,student.name,student.phone,student.age,student.date_of_birth||'',student.gender||'',student.father_name||'',student.mother_name||'',
       student.address||'',student.state||'',student.pincode||'',branches.find(branch=>branch.branch_id===student.branch_id)?.branch_name||'',
       masters.find(master=>master.master_id===student.master_id)?.name||'',student.aadhaar_last4||''
@@ -221,6 +249,22 @@ function Actions({onEdit, onDelete, onReset}) {
   </div>
 }
 
-function Section({title,action,noAction=false,headers,rows,exportHeadings,exportRows}) {
-  return <section className="card overflow-hidden"><div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2><div className="flex flex-wrap items-center gap-3"><ReportExportButtons title={title} filename={`vkm-${title}`} headings={exportHeadings} rows={exportRows}/>{!noAction&&<button onClick={action} className="btn-primary"><Plus size={17}/>Add New</button>}</div></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{headers.map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead><tbody className="divide-y">{rows.map((row,index)=><tr key={index} className="hover:bg-slate-50">{row.map((cell,column)=><td key={column} className="whitespace-nowrap px-5 py-3">{cell}</td>)}</tr>)}</tbody></table>{rows.length===0&&<p className="py-10 text-center text-slate-400">No records found</p>}</div></section>
+function Section({title,action,noAction=false,headers,rows,exportHeadings,exportRows,search,onSearch,searchPlaceholder='',filter,totalCount}) {
+  return <section className="card overflow-hidden">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+      <h2 className="font-bold">{title}</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <ReportExportButtons title={title} filename={`vkm-${title}`} headings={exportHeadings} rows={exportRows}/>
+        {!noAction&&<button onClick={action} className="btn-primary"><Plus size={17}/>Add New</button>}
+      </div>
+    </div>
+    {onSearch && <TableFilter search={search} onSearch={onSearch} placeholder={searchPlaceholder} resultCount={rows.length} totalCount={totalCount}>{filter}</TableFilter>}
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{headers.map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
+        <tbody className="divide-y">{rows.map((row,index)=><tr key={index} className="hover:bg-slate-50">{row.map((cell,column)=><td key={column} className="whitespace-nowrap px-5 py-3">{cell}</td>)}</tr>)}</tbody>
+      </table>
+      {rows.length===0&&<p className="py-10 text-center text-slate-400">No records found</p>}
+    </div>
+  </section>
 }

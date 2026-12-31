@@ -3,6 +3,7 @@ import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import ReportExportButtons from './ReportExportButtons'
+import TableFilter from './TableFilter'
 
 function localDate() {
   const now = new Date()
@@ -198,14 +199,19 @@ export function TournamentBrochurePage({branches = [], branch = null, isAdmin = 
 }
 
 function TournamentTable({title, records, registrations, canManage, canRegister, canExport, onEdit, onDelete, onRegister}) {
-  const exportRows=records.map(tournament=>[
+  const [search,setSearch]=useState('')
+  const filteredRecords=records.filter(tournament =>
+    [tournament.name,tournament.event_date,tournament.location,tournament.registration_deadline,tournament.travel_fee].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  )
+  const exportRows=filteredRecords.map(tournament=>[
     tournament.name,tournament.event_date,tournament.location,tournament.registration_deadline,money(tournament.travel_fee)
   ])
   return <section className="card overflow-hidden">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{canExport && <ReportExportButtons title={title} filename={`vkm-${title}`} headings={['Tournament','Date','Location','Registration deadline','Travel fee']} rows={exportRows}/>}</div>
-    {records.length > 0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+    <TableFilter search={search} onSearch={setSearch} placeholder="Search tournaments..." resultCount={filteredRecords.length} totalCount={records.length}/>
+    {filteredRecords.length > 0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Tournament','Date','Location','Registration deadline','Travel fee',...(canManage||canRegister?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-      <tbody className="divide-y">{records.map(tournament=><tr key={tournament.tournament_id} className="hover:bg-slate-50">
+      <tbody className="divide-y">{filteredRecords.map(tournament=><tr key={tournament.tournament_id} className="hover:bg-slate-50">
         <td className="px-5 py-3 font-medium">{tournament.name}</td>
         <td className="whitespace-nowrap px-5 py-3">{tournament.event_date}</td>
         <td className="px-5 py-3">{tournament.location}</td>
@@ -338,7 +344,13 @@ function TournamentBrochureSection({tournaments, brochures, branches, branch, is
 }
 
 function TournamentRegistrationTable({title, records, canRegister, canExport, onEdit, onDelete}) {
-  const exportRows=records.map(record=>[
+  const [search,setSearch]=useState('')
+  const [paymentFilter,setPaymentFilter]=useState('')
+  const filteredRecords=records.filter(record =>
+    (!paymentFilter || (record.fee_status==='Pending'?'Not paid':record.fee_status)===paymentFilter) &&
+    [record.student_name,record.father_name,record.gender,record.branch_name,record.tournament_name,record.location,(record.categories||[]).join(' ')].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  )
+  const exportRows=filteredRecords.map(record=>[
     record.student_name,record.father_name,record.gender,record.branch_name,record.date_of_birth,record.age,record.weight,
     record.tournament_name,record.event_date,record.location,(record.categories || []).join(', '),
     money(record.event_fee),money(record.travel_fee),money(record.total_fee),
@@ -346,9 +358,12 @@ function TournamentRegistrationTable({title, records, canRegister, canExport, on
   ])
   return <section className="card overflow-hidden">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{canExport && <ReportExportButtons title={title} filename="vkm-tournament-registrations" headings={['Student','Father','Gender','Branch','Date of birth','Age','Weight','Tournament','Date','Location','Categories','Event fees','Travel fee','Total','Payment']} rows={exportRows}/>}</div>
-    {records.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+    <TableFilter search={search} onSearch={setSearch} placeholder="Search registrations..." resultCount={filteredRecords.length} totalCount={records.length}>
+      <label className="label">Payment<select className="input mt-1 min-w-36" value={paymentFilter} onChange={event=>setPaymentFilter(event.target.value)}><option value="">All statuses</option><option value="Paid">Paid</option><option value="Not paid">Not paid</option></select></label>
+    </TableFilter>
+    {filteredRecords.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Student','Father','Gender','Branch','Date of birth','Age','Weight','Tournament','Date','Location','Categories','Event fees','Travel fee','Total','Payment',...(canRegister?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-      <tbody className="divide-y">{records.map(record=><tr key={record.registration_id} className="hover:bg-slate-50">
+      <tbody className="divide-y">{filteredRecords.map(record=><tr key={record.registration_id} className="hover:bg-slate-50">
         <td className="px-5 py-3 font-medium">{record.student_name}</td><td className="px-5 py-3">{record.father_name || '-'}</td><td className="px-5 py-3">{record.gender || '-'}</td><td className="px-5 py-3">{record.branch_name}</td>
         <td className="whitespace-nowrap px-5 py-3">{record.date_of_birth || '-'}</td><td className="px-5 py-3">{record.age || '-'}</td><td className="px-5 py-3">{record.weight || '-'}</td>
         <td className="px-5 py-3">{record.tournament_name}</td><td className="whitespace-nowrap px-5 py-3">{record.event_date}</td>

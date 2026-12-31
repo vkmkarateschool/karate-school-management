@@ -6,6 +6,7 @@ import { api } from '../services/api'
 import ProfilePhoto from './ProfilePhoto'
 import { TournamentBrochurePage, TournamentsPage } from './SchoolEvents'
 import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
+import TableFilter from './TableFilter'
 
 export default function StudentDashboard() {
   const [loading, setLoading] = useState(true)
@@ -15,6 +16,11 @@ export default function StudentDashboard() {
   const [attendance, setAttendance] = useState([])
   const [attendanceSummary, setAttendanceSummary] = useState([])
   const [fees, setFees] = useState([])
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState('')
+  const [attendanceDateFilter, setAttendanceDateFilter] = useState('')
+  const [summaryMonthFilter, setSummaryMonthFilter] = useState('')
+  const [feeMonthFilter, setFeeMonthFilter] = useState('')
+  const [feeStatusFilter, setFeeStatusFilter] = useState('')
 
   const load = async (showLoading = true) => {
     if (showLoading) setLoading(true)
@@ -33,6 +39,18 @@ export default function StudentDashboard() {
     }
   }
   useEffect(() => { load() }, [])
+
+  const filteredAttendance = attendance.filter(record =>
+    (!attendanceStatusFilter || record.attendance_status === attendanceStatusFilter) &&
+    (!attendanceDateFilter || record.attendance_date === attendanceDateFilter)
+  )
+  const filteredAttendanceSummary = attendanceSummary.filter(record =>
+    !summaryMonthFilter || String(record.month_year || '').includes(summaryMonthFilter)
+  )
+  const filteredFees = fees.filter(record =>
+    (!feeStatusFilter || record.fee_status === feeStatusFilter) &&
+    (!feeMonthFilter || String(record.month_year || '').includes(feeMonthFilter))
+  )
 
   if (loading) return <div className="grid min-h-[70vh] place-items-center"><LoaderCircle className="animate-spin text-crimson"/></div>
   return <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -75,30 +93,41 @@ export default function StudentDashboard() {
       <Route path="attendance" element={<div>
         <section className="card mb-6 overflow-hidden">
           <div className="border-b px-5 py-4"><h2 className="font-bold">Daily Attendance</h2></div>
+          <TableFilter resultCount={filteredAttendance.length} totalCount={attendance.length}>
+            <label className="label">Date<input className="input mt-1" type="date" value={attendanceDateFilter} onChange={event=>setAttendanceDateFilter(event.target.value)}/></label>
+            <label className="label">Status<select className="input mt-1 min-w-36" value={attendanceStatusFilter} onChange={event=>setAttendanceStatusFilter(event.target.value)}><option value="">All statuses</option><option value="Present">Present</option><option value="Absent">Absent</option><option value="Leave">Leave</option></select></label>
+          </TableFilter>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Date','Status'].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-              <tbody className="divide-y">{attendance.map(record=><tr key={record.attendance_id}><td className="px-5 py-3 font-medium">{record.attendance_date}</td><td className="px-5 py-3">{record.attendance_status}</td></tr>)}</tbody>
+              <tbody className="divide-y">{filteredAttendance.map(record=><tr key={record.attendance_id}><td className="px-5 py-3 font-medium">{record.attendance_date}</td><td className="px-5 py-3">{record.attendance_status}</td></tr>)}</tbody>
             </table>
             {attendance.length === 0 && <p className="py-10 text-center text-slate-400">No daily attendance records</p>}
           </div>
         </section>
         {attendanceSummary.length > 0 && <section className="card overflow-hidden">
           <div className="border-b px-5 py-4"><h2 className="font-bold">Previous Monthly Attendance Summaries</h2></div>
+          <TableFilter resultCount={filteredAttendanceSummary.length} totalCount={attendanceSummary.length}>
+            <label className="label">Month<select className="input mt-1 min-w-40" value={summaryMonthFilter} onChange={event=>setSummaryMonthFilter(event.target.value)}><option value="">All months</option>{Array.from(new Set(attendanceSummary.map(record=>record.month_year).filter(Boolean))).map(month=><option key={month} value={month}>{month}</option>)}</select></label>
+          </TableFilter>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Month','Attendance Days','Total Classes'].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-              <tbody className="divide-y">{attendanceSummary.map(record=><tr key={record.attendance_id}><td className="px-5 py-3 font-medium">{record.month_year}</td><td className="px-5 py-3">{record.attendance_days}</td><td className="px-5 py-3">{record.total_classes}</td></tr>)}</tbody>
+              <tbody className="divide-y">{filteredAttendanceSummary.map(record=><tr key={record.attendance_id}><td className="px-5 py-3 font-medium">{record.month_year}</td><td className="px-5 py-3">{record.attendance_days}</td><td className="px-5 py-3">{record.total_classes}</td></tr>)}</tbody>
             </table>
           </div>
         </section>}
       </div>}/>
       <Route path="fees" element={<section className="card overflow-hidden">
         <div className="border-b px-5 py-4"><h2 className="font-bold">Fees</h2></div>
+        <TableFilter resultCount={filteredFees.length} totalCount={fees.length}>
+          <label className="label">Month<select className="input mt-1 min-w-40" value={feeMonthFilter} onChange={event=>setFeeMonthFilter(event.target.value)}><option value="">All months</option>{Array.from(new Set(fees.map(record=>record.month_year).filter(Boolean))).map(month=><option key={month} value={month}>{month}</option>)}</select></label>
+          <label className="label">Status<select className="input mt-1 min-w-36" value={feeStatusFilter} onChange={event=>setFeeStatusFilter(event.target.value)}><option value="">All statuses</option><option value="Paid">Paid</option><option value="Pending">Not paid</option></select></label>
+        </TableFilter>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Month','Fee Amount','Status','Payment Date'].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-            <tbody className="divide-y">{fees.map(record=><tr key={record.fee_id}>
+            <tbody className="divide-y">{filteredFees.map(record=><tr key={record.fee_id}>
               <td className="px-5 py-3 font-medium">{record.month_year}</td><td className="px-5 py-3">{record.fee_amount}</td>
               <td className="px-5 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${record.fee_status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{record.fee_status === 'Pending' ? 'Not paid' : record.fee_status}</span></td>
               <td className="px-5 py-3">{record.payment_date || '-'}</td>

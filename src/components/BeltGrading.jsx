@@ -3,6 +3,7 @@ import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import ReportExportButtons from './ReportExportButtons'
+import TableFilter from './TableFilter'
 
 const BELT_LEVELS = ['White','Yellow','Orange','Green','Blue','Purple','Brown I','Brown II','Black']
 const BELT_PRICE_FIELDS = {
@@ -155,14 +156,19 @@ export function BeltGradingPage({students = [], canAnnounce = false, canRegister
 }
 
 function GradingSessionsTable({title, sessions, records, canManage, canExport, onEdit, onDelete}) {
-  const exportRows=sessions.map(item=>[
+  const [search,setSearch]=useState('')
+  const filteredSessions=sessions.filter(item =>
+    [item.grading_date,item.location].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  )
+  const exportRows=filteredSessions.map(item=>[
     item.grading_date,item.location,records.filter(record=>record.session_id===item.session_id).length
   ])
   return <section className="card overflow-hidden">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{canExport && <ReportExportButtons title={title} filename={`vkm-${title}`} headings={['Grading date','Location','Students scheduled']} rows={exportRows}/>}</div>
-    {sessions.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+    <TableFilter search={search} onSearch={setSearch} placeholder="Search grading dates..." resultCount={filteredSessions.length} totalCount={sessions.length}/>
+    {filteredSessions.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Grading date','Location','Students scheduled',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-      <tbody className="divide-y">{sessions.map(item=>{
+      <tbody className="divide-y">{filteredSessions.map(item=>{
         const count=records.filter(record=>record.session_id===item.session_id).length
         return <tr key={item.session_id} className="hover:bg-slate-50">
           <td className="whitespace-nowrap px-5 py-3 font-medium">{item.grading_date}</td>
@@ -179,15 +185,24 @@ function GradingSessionsTable({title, sessions, records, canManage, canExport, o
 }
 
 function GradingRegistrationsTable({title, records, canManage, canExport, onEdit, onDelete}) {
-  const exportRows=records.map(record=>[
+  const [search,setSearch]=useState('')
+  const [resultFilter,setResultFilter]=useState('')
+  const filteredRecords=records.filter(record =>
+    (!resultFilter || record.result===resultFilter) &&
+    [record.student_name,record.father_name,record.gender,record.branch_name,record.grading_date,record.location,record.previous_belt,record.target_belt,record.result].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  )
+  const exportRows=filteredRecords.map(record=>[
     record.student_name,record.father_name,record.gender,record.branch_name,record.grading_date,record.location,record.previous_belt,
     record.target_belt,money(record.grading_fee),record.fee_status==='Pending'?'Not paid':record.fee_status,record.result
   ])
   return <section className="card overflow-hidden">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{canExport && <ReportExportButtons title={title} filename={`vkm-${title}`} headings={['Student','Father','Gender','Branch','Grading date','Location','Current belt','Test belt','Grading fee','Payment','Result']} rows={exportRows}/>}</div>
-    {records.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+    <TableFilter search={search} onSearch={setSearch} placeholder="Search grading records..." resultCount={filteredRecords.length} totalCount={records.length}>
+      <label className="label">Result<select className="input mt-1 min-w-36" value={resultFilter} onChange={event=>setResultFilter(event.target.value)}><option value="">All results</option>{Array.from(new Set(records.map(record=>record.result).filter(Boolean))).map(result=><option key={result} value={result}>{result}</option>)}</select></label>
+    </TableFilter>
+    {filteredRecords.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Student','Father','Gender','Branch','Grading date','Location','Current belt','Test belt','Grading fee','Payment','Result',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
-      <tbody className="divide-y">{records.map(record=><tr key={record.registration_id} className="hover:bg-slate-50">
+      <tbody className="divide-y">{filteredRecords.map(record=><tr key={record.registration_id} className="hover:bg-slate-50">
         <td className="px-5 py-3 font-medium">{record.student_name}</td>
         <td className="px-5 py-3">{record.father_name || '-'}</td>
         <td className="px-5 py-3">{record.gender || '-'}</td>
@@ -291,6 +306,7 @@ export function BeltBrochurePage({branches = [], branch = null, isAdmin = false,
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [addingBelt, setAddingBelt] = useState(false)
+  const [beltSearch, setBeltSearch] = useState('')
 
   const load = async () => {
     setLoading(true)
@@ -390,6 +406,9 @@ export function BeltBrochurePage({branches = [], branch = null, isAdmin = false,
       : draft.custom_belt_fees?.[customBelt?.belt_id] ?? customBelt?.belt_fee ?? ''
     return [branchName,level,fee]
   }) : []
+  const filteredBeltLevels = beltLevels.filter(level =>
+    level.toLowerCase().includes(beltSearch.trim().toLowerCase())
+  )
 
   return <div className="space-y-4">
     {isAdmin && <label className="label block max-w-sm">Branch<select className="input mt-1" value={selectedBranchId} onChange={event=>setSelectedBranchId(event.target.value)}><option value="">Select branch</option>{branches.map(item=><option key={item.branch_id} value={item.branch_id}>{item.branch_name}</option>)}</select></label>}
@@ -402,9 +421,10 @@ export function BeltBrochurePage({branches = [], branch = null, isAdmin = false,
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><div><h2 className="font-bold">Belt fees brochure · {branchName}</h2><p className="mt-1 text-sm text-slate-500">Belt fee used when a student is scheduled for that test belt.</p></div>{canExport && <ReportExportButtons title={`Belt fees brochure - ${branchName}`} filename={`vkm-belt-fees-${branchName}`} headings={['Branch','Test belt','Belt fee']} rows={brochureRows} disabled={loading || !!loadError}/>}</div>
       {loading ? <LoadingCard label="Loading belt fees..."/> : loadError ? <LoadErrorCard message={loadError}/> : !current ? <p className="py-10 text-center text-slate-400">Select a branch to view its brochure</p>
       : <form onSubmit={save}>
+        <TableFilter search={beltSearch} onSearch={setBeltSearch} placeholder="Search belts..." resultCount={filteredBeltLevels.length} totalCount={beltLevels.length}/>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">Test belt</th><th className="px-5 py-3">Belt fee</th>{canManage&&<th className="px-5 py-3">Actions</th>}</tr></thead>
-          <tbody className="divide-y">{beltLevels.map(level=>{
+          <tbody className="divide-y">{filteredBeltLevels.map(level=>{
             const field=BELT_PRICE_FIELDS[level]
             const customBelt=customBelts.find(item=>item.belt_name===level)
             const fee=field ? draft[field] ?? '' : draft.custom_belt_fees?.[customBelt?.belt_id] ?? ''

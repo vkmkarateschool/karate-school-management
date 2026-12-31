@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import ProfilePhoto from './ProfilePhoto'
 import ReportExportButtons from './ReportExportButtons'
+import TableFilter from './TableFilter'
 
 function currentDate() {
   const now = new Date()
@@ -24,6 +25,7 @@ export function AttendanceRegister({students, branches = [], branchName = '', ca
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [studentSearch, setStudentSearch] = useState('')
 
   useEffect(() => {
     let active = true
@@ -51,9 +53,15 @@ export function AttendanceRegister({students, branches = [], branchName = '', ca
     return () => { active = false }
   }, [attendanceDate, students])
 
-  const allMarked = !loadError && students.length > 0 && students.every(student => ['Present','Absent','Leave'].includes(statuses[student.student_id]))
-  const markEveryonePresent = () => setStatuses(Object.fromEntries(students.map(student => [student.student_id, 'Present'])))
-  const attendanceExportRows = students.map(student=>[
+  const visibleStudents = students.filter(student =>
+    String(student.name || '').toLowerCase().includes(studentSearch.trim().toLowerCase())
+  )
+  const allMarked = !loadError && visibleStudents.length > 0 && visibleStudents.every(student => ['Present','Absent','Leave'].includes(statuses[student.student_id]))
+  const markEveryonePresent = () => setStatuses(current => ({
+    ...current,
+    ...Object.fromEntries(visibleStudents.map(student => [student.student_id, 'Present']))
+  }))
+  const attendanceExportRows = visibleStudents.map(student=>[
       attendanceDate,student.student_id,student.name,student.phone,student.belt_rank,
       branchLabel(student,branches,branchName),statuses[student.student_id] || ''
     ])
@@ -64,7 +72,7 @@ export function AttendanceRegister({students, branches = [], branchName = '', ca
     try {
       await api.post('saveDailyAttendance', {
         attendance_date:attendanceDate,
-        records:students.map(student => ({student_id:student.student_id,attendance_status:statuses[student.student_id]}))
+        records:visibleStudents.map(student => ({student_id:student.student_id,attendance_status:statuses[student.student_id]}))
       })
       toast.success('Daily attendance saved')
     } catch (error) {
@@ -79,18 +87,19 @@ export function AttendanceRegister({students, branches = [], branchName = '', ca
       <label className="label w-full max-w-xs">Attendance date<input className="input mt-1" type="date" value={attendanceDate} onChange={event => setAttendanceDate(event.target.value)} required/></label>
       <div className="flex flex-wrap items-center gap-2">
         {canExport && <ReportExportButtons title={`Attendance ${attendanceDate}`} filename={`vkm-attendance-${attendanceDate}`} headings={['Attendance Date','Student ID','Student Name','Mobile','Belt Rank','Branch','Status']} rows={attendanceExportRows} disabled={loading || saving || !!loadError}/>}
-        <button type="button" onClick={markEveryonePresent} disabled={!students.length || loading || saving || !!loadError} className="btn-secondary disabled:opacity-50">Mark all Present</button>
+        <button type="button" onClick={markEveryonePresent} disabled={!visibleStudents.length || loading || saving || !!loadError} className="btn-secondary disabled:opacity-50">Mark all Present</button>
         <button type="button" onClick={save} disabled={!allMarked || loading || saving || !!loadError} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
           {saving ? <LoaderCircle size={17} className="animate-spin"/> : <Save size={17}/>}
-          {saving ? 'Saving...' : `Save attendance (${students.length})`}
+          {saving ? 'Saving...' : `Save attendance (${visibleStudents.length})`}
         </button>
       </div>
     </div>
+    <TableFilter search={studentSearch} onSearch={setStudentSearch} placeholder="Search students..." resultCount={visibleStudents.length} totalCount={students.length}/>
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Student Name','Attendance'].map(header => <th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
         <tbody className="divide-y">
-          {students.map(student => <tr key={student.student_id} className="hover:bg-slate-50">
+          {visibleStudents.map(student => <tr key={student.student_id} className="hover:bg-slate-50">
             <td className="px-5 py-3"><ProfilePhoto entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/></td>
             <td className="px-5 py-3 font-medium">{student.name}</td>
             <td className="px-5 py-3"><select className="input min-w-36" value={statuses[student.student_id] || ''} onChange={event => setStatuses(current => ({...current,[student.student_id]:event.target.value}))} aria-label={`Attendance for ${student.name}`} disabled={loading || saving || !!loadError}>
@@ -99,7 +108,7 @@ export function AttendanceRegister({students, branches = [], branchName = '', ca
           </tr>)}
         </tbody>
       </table>
-      {loading ? <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><LoaderCircle size={18} className="animate-spin"/>Loading attendance...</div> : loadError ? <p role="alert" className="py-8 text-center text-sm text-red-700">{loadError}</p> : students.length === 0 ? <p className="py-10 text-center text-slate-400">No students found</p> : null}
+      {loading ? <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><LoaderCircle size={18} className="animate-spin"/>Loading attendance...</div> : loadError ? <p role="alert" className="py-8 text-center text-sm text-red-700">{loadError}</p> : visibleStudents.length === 0 ? <p className="py-10 text-center text-slate-400">{students.length?'No students match the search':'No students found'}</p> : null}
     </div>
   </section>
 }
@@ -111,6 +120,7 @@ export function MonthlyFeesRegister({students, branches = [], branchName = '', o
   const [drafts, setDrafts] = useState({})
   const [savedStatuses, setSavedStatuses] = useState({})
   const [statusFilter, setStatusFilter] = useState('all')
+  const [studentSearch, setStudentSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -157,7 +167,8 @@ export function MonthlyFeesRegister({students, branches = [], branchName = '', o
   }, [month, students])
 
   const visibleStudents = students.filter(student=>
-    statusFilter==='all' || (savedStatuses[student.student_id] || 'Pending')===statusFilter
+    (statusFilter==='all' || (savedStatuses[student.student_id] || 'Pending')===statusFilter) &&
+    String(student.name || '').toLowerCase().includes(studentSearch.trim().toLowerCase())
   )
   const visibleAmountsEntered = !loadError && visibleStudents.length > 0 && visibleStudents.every(student=>{
     const amount = drafts[student.student_id]?.fee_amount
@@ -217,6 +228,7 @@ export function MonthlyFeesRegister({students, branches = [], branchName = '', o
         </button>
       </div>
     </div>
+    <TableFilter search={studentSearch} onSearch={setStudentSearch} placeholder="Search students..." resultCount={visibleStudents.length} totalCount={students.length}/>
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Student Name','Amount','Payment status'].map(header => <th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>

@@ -3,6 +3,7 @@ import { Building2, GraduationCap, Users, CircleDollarSign, Plus, Pencil, Trash2
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import { calculateStudentAge } from '../services/studentAge'
+import { INDIAN_STATES_AND_UTS } from '../services/indiaLocations'
 import { uploadProfilePhoto } from '../services/profilePhotos'
 import ProfilePhotoUploadStatus from './ProfilePhotoUploadStatus'
 import ProfilePhoto from './ProfilePhoto'
@@ -10,6 +11,7 @@ import TemporaryCredentials from './TemporaryCredentials'
 import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
 import { TournamentsPage } from './SchoolEvents'
 import { BeltBrochurePage, BeltGradingPage } from './BeltGrading'
+import ReportExportButtons from './ReportExportButtons'
 
 const tabs = ['Overview', 'Branches', 'Masters', 'Students', 'Attendance', 'Fees', 'Tournaments', 'Belt Grading', 'Belt Fees']
 const MASTER_UNAVAILABLE_OPTION = '__master_unavailable__'
@@ -117,34 +119,42 @@ export default function AdminDashboard() {
   return <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
     <ProfilePhotoUploadStatus status={photoUpload}/>
     <div className="mb-6 overflow-x-auto"><nav className="flex min-w-max gap-1 rounded-xl bg-slate-200 p-1">{tabs.map(item=><button key={item} onClick={()=>setTab(item)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab===item?'bg-white text-crimson shadow':'text-slate-600 hover:text-slateink'}`}>{item}</button>)}</nav></div>
-    {tab === 'Overview' && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Stat icon={Building2} label="Total Branches" value={stats.branches}/><Stat icon={Users} label="Total Masters" value={stats.masters}/><Stat icon={GraduationCap} label="Total Students" value={stats.students}/><Stat icon={CircleDollarSign} label="Pending Fees" value={stats.pendingFees}/></div>}
-    {tab === 'Branches' && <Section title="Branches" action={() => setModal({type:'Branch'})} headers={['Name','Location','Contact','Actions']} rows={branches.map(branch=>[branch.branch_name,branch.location,branch.contact_number,<Actions key={branch.branch_id} onEdit={()=>setModal({type:'Branch',data:branch})} onDelete={()=>remove('Branch',branch.branch_id)}/>])}/>}
+    {tab === 'Overview' && <div className="space-y-4"><div className="flex justify-end"><ReportExportButtons title="Admin overview" filename="vkm-admin-overview" headings={['Metric','Value']} rows={ [['Total Branches',stats.branches],['Total Masters',stats.masters],['Total Students',stats.students],['Pending Fees',stats.pendingFees]] }/></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Stat icon={Building2} label="Total Branches" value={stats.branches}/><Stat icon={Users} label="Total Masters" value={stats.masters}/><Stat icon={GraduationCap} label="Total Students" value={stats.students}/><Stat icon={CircleDollarSign} label="Pending Fees" value={stats.pendingFees}/></div></div>}
+    {tab === 'Branches' && <Section title="Branches" action={() => setModal({type:'Branch'})} headers={['Name','Location','Contact','Actions']} rows={branches.map(branch=>[branch.branch_name,branch.location,branch.contact_number,<Actions key={branch.branch_id} onEdit={()=>setModal({type:'Branch',data:branch})} onDelete={()=>remove('Branch',branch.branch_id)}/>])} exportHeadings={['Branch ID','Name','Location','Contact']} exportRows={branches.map(branch=>[branch.branch_id,branch.branch_name,branch.location,branch.contact_number])}/>}
     {tab === 'Masters' && <Section title="Masters" action={() => setModal({type:'Master'})} headers={['Photo','Name','Login ID','Father','Belt Rank','Branch','Aadhaar (last 4)','Actions']} rows={masters.map(master=>[
       <ProfilePhoto key={master.master_id} entity="master" profileId={master.master_id} fileId={master.photo_file_id} alt={`${master.name} profile`} className="h-10 w-10"/>,
       master.name,master.phone,master.father_name||'-',master.belt_rank,
       (master.branch_ids || [master.branch_id]).map(id=>branches.find(branch=>branch.branch_id===id)?.branch_name).filter(Boolean).join(', ')||'-',
       master.aadhaar_last4 ? `•••• ${master.aadhaar_last4}` : '-',
       <Actions key={`actions-${master.master_id}`} onEdit={()=>setModal({type:'Master',data:master})} onDelete={()=>remove('Master',master.master_id)} onReset={()=>resetPassword('Master',master.phone)}/>
+    ])} exportHeadings={['Master ID','Name','Login ID','Father','Belt Rank','Branch','Aadhaar (last 4)']} exportRows={masters.map(master=>[
+      master.master_id,master.name,master.phone,master.father_name||'',master.belt_rank,
+      (master.branch_ids || [master.branch_id]).map(id=>branches.find(branch=>branch.branch_id===id)?.branch_name).filter(Boolean).join(', '),
+      master.aadhaar_last4||''
     ])}/>}
-    {tab === 'Students' && <Section title="Students" action={() => setModal({type:'Student'})} headers={['Photo','Name','Login ID','Age','Date of Birth','Father','Mother','Address','State','Branch','Master','Aadhaar (last 4)','Actions']} rows={students.map(student=>[
+    {tab === 'Students' && <Section title="Students" action={() => setModal({type:'Student'})} headers={['Photo','Name','Login ID','Age','Date of Birth','Gender','Father','Mother','Address','State / UT','Pincode','Branch','Master','Aadhaar (last 4)','Actions']} rows={students.map(student=>[
       <ProfilePhoto key={student.student_id} entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/>,
-      student.name,student.phone,student.age,student.date_of_birth||'-',student.father_name||'-',student.mother_name||'-',student.address||'-',student.state||'-',
+      student.name,student.phone,student.age,student.date_of_birth||'-',student.gender||'-',student.father_name||'-',student.mother_name||'-',student.address||'-',student.state||'-',student.pincode||'-',
       branches.find(branch=>branch.branch_id===student.branch_id)?.branch_name||'-',
       masters.find(master=>master.master_id===student.master_id)?.name||'-',
       student.aadhaar_last4 ? `•••• ${student.aadhaar_last4}` : '-',
       <Actions key={`actions-${student.student_id}`} onEdit={()=>setModal({type:'Student',data:student})} onDelete={()=>remove('Student',student.student_id)} onReset={()=>resetPassword('Student',student.phone)}/>
+    ])} exportHeadings={['Student ID','Name','Login ID','Age','Date of Birth','Gender','Father','Mother','Address','State / UT','Pincode','Branch','Master','Aadhaar (last 4)']} exportRows={students.map(student=>[
+      student.student_id,student.name,student.phone,student.age,student.date_of_birth||'',student.gender||'',student.father_name||'',student.mother_name||'',
+      student.address||'',student.state||'',student.pincode||'',branches.find(branch=>branch.branch_id===student.branch_id)?.branch_name||'',
+      masters.find(master=>master.master_id===student.master_id)?.name||'',student.aadhaar_last4||''
     ])}/>}
     {(tab === 'Attendance' || tab === 'Fees') && <div>
       <div className="mb-4 flex flex-wrap gap-3">
         <select className="input max-w-xs" value={branchFilter} onChange={event=>{setBranchFilter(event.target.value);setStudentFilter('')}} aria-label="Filter by branch"><option value="">All branches</option>{branches.map(branch=><option key={branch.branch_id} value={branch.branch_id}>{branch.branch_name}</option>)}</select>
         <select className="input max-w-xs" value={studentFilter} onChange={event=>setStudentFilter(event.target.value)} aria-label="Filter by student"><option value="">All students</option>{students.filter(student=>!branchFilter||student.branch_id===branchFilter).map(student=><option key={student.student_id} value={student.student_id}>{student.name} ({student.student_id})</option>)}</select>
       </div>
-      {tab === 'Attendance' && <AttendanceRegister students={registerStudents} branches={branches}/>}
-      {tab === 'Fees' && <MonthlyFeesRegister students={registerStudents} branches={branches} onSaved={()=>load(false)}/>}
+      {tab === 'Attendance' && <AttendanceRegister students={registerStudents} branches={branches} canExport/>}
+      {tab === 'Fees' && <MonthlyFeesRegister students={registerStudents} branches={branches} onSaved={()=>load(false)} canExport/>}
     </div>}
-    {tab === 'Tournaments' && <TournamentsPage students={students} canManage canManageFees canRegister/>}
+    {tab === 'Tournaments' && <TournamentsPage students={students} branches={branches} isAdmin canManage canManageFees canRegister/>}
     {tab === 'Belt Grading' && <BeltGradingPage students={students} canAnnounce canRegister onSaved={()=>load(false)}/>}
-    {tab === 'Belt Fees' && <BeltBrochurePage branches={branches} isAdmin canManage/>}
+    {tab === 'Belt Fees' && <BeltBrochurePage branches={branches} isAdmin canManage canExport/>}
     {modal && <RecordModal modal={modal} branches={branches} masters={masters} students={students} onSave={save} onClose={()=>setModal(null)}/>}
     <TemporaryCredentials credentials={credentials} onClose={()=>setCredentials(null)}/>
   </main>
@@ -174,10 +184,10 @@ function RecordModal({modal, branches, masters, students, onSave, onClose}) {
     ['name','Name','text',true],['belt_rank','Belt Rank','text',true],['phone','Mobile Number','tel',true],
     ['email','Email','email',false],['father_name','Father Name','text',false],['aadhaar_last4','Aadhaar (last 4 digits)','text',false]
   ] : modal.type === 'Student' ? [
-    ['name','Name','text',true],['age','Age','number',true],['date_of_birth','Date of Birth','date',true],['belt_rank','Belt Rank','text',true],
+    ['name','Name','text',true],['age','Age','number',true],['date_of_birth','Date of Birth','date',true],['gender','Gender','select',true],['belt_rank','Belt Rank','text',true],
     ['phone','Mobile Number','tel',true],['join_date','Join Date','date',true],
     ['father_name','Father Name','text',false],['mother_name','Mother Name','text',false],
-    ['address','Address','text',false],['state','State','text',false],
+    ['address','Address','text',false],['state','State / Union Territory','state',true],['pincode','Pincode (6 digits)','text',true],
     ['aadhaar_last4','Aadhaar (last 4 digits)','text',false]
   ] : []
 
@@ -187,7 +197,12 @@ function RecordModal({modal, branches, masters, students, onSave, onClose}) {
       <div className="grid gap-4 sm:grid-cols-2">
         {modal.type === 'Master' && <fieldset className="label sm:col-span-2"><legend>Branches</legend><div className="mt-2 grid gap-2 sm:grid-cols-2">{branches.map(branch=>{const hasStudents=assignedBranchIds.includes(branch.branch_id);return <label key={branch.branch_id} className={`flex items-center gap-2 rounded-lg border border-slate-200 p-3 font-normal ${hasStudents?'bg-slate-50':''}`}><input type="checkbox" checked={selectedMasterBranchIds.includes(branch.branch_id)} disabled={hasStudents} onChange={event=>{const next=event.target.checked?[...selectedMasterBranchIds,branch.branch_id]:selectedMasterBranchIds.filter(id=>id!==branch.branch_id);setData({...data,branch_ids:Array.from(new Set(next)),branch_id:next[0]||''})}}/><span>{branch.branch_name}</span></label>})}</div>{assignedBranchIds.length>0&&<p className="mt-2 text-xs font-normal text-slate-500">Branches with assigned students stay selected. Reassign those students before removing a branch.</p>}</fieldset>}
         {modal.type === 'Student' && <><label className="label">Branch<select className="input" value={data.branch_id||''} onChange={event=>setData({...data,branch_id:event.target.value,master_id:''})} required><option value="">Select branch</option>{branches.map(branch=><option key={branch.branch_id} value={branch.branch_id}>{branch.branch_name}</option>)}</select></label><label className="label">Master<select className="input" value={data.master_id===MASTER_UNAVAILABLE_OPTION?MASTER_UNAVAILABLE_OPTION:data.master_id||''} onChange={event=>setData({...data,master_id:event.target.value})} required={!selectedBranchIsInactive}>{selectedBranchIsInactive?<><option value="">Not assigned</option><option value={MASTER_UNAVAILABLE_OPTION}>Master Unavailable</option></>:<option value="">Select master</option>}{masters.filter(master=>!data.branch_id||(master.branch_ids || [master.branch_id]).includes(data.branch_id)).map(master=><option key={master.master_id} value={master.master_id}>{master.name}</option>)}</select></label></>}
-        {fields.map(([key,label,type,required])=><label key={key} className="label">{label}<input className={`input ${key==='age'?'bg-slate-50':''}`} type={type} value={key==='age'?(data.date_of_birth?calculateStudentAge(data.date_of_birth):data[key]||''):data[key]||''} onChange={event=>updateField(key,event.target.value)} required={required} readOnly={key==='age'} maxLength={key==='aadhaar_last4'?4:undefined} inputMode={key==='aadhaar_last4'?'numeric':undefined} pattern={key==='aadhaar_last4'?'[0-9]{4}':undefined}/>{key==='age'&&<span className="mt-1 block text-xs font-normal text-slate-500">Calculated from date of birth.</span>}</label>)}
+        {fields.map(([key,label,type,required])=><label key={key} className="label">{label}{type==='select'
+          ? <select className="input" value={data[key]||''} onChange={event=>updateField(key,event.target.value)} required={required}><option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Transgender">Transgender</option></select>
+          : type==='state'
+            ? <select className="input" value={data[key]||''} onChange={event=>updateField(key,event.target.value)} required={required}><option value="">Select State / UT</option>{data[key]&&!INDIAN_STATES_AND_UTS.includes(data[key])&&<option value={data[key]}>{data[key]} (existing)</option>}{INDIAN_STATES_AND_UTS.map(state=><option key={state} value={state}>{state}</option>)}</select>
+            : <input className={`input ${key==='age'?'bg-slate-50':''}`} type={type} value={key==='age'?(data.date_of_birth?calculateStudentAge(data.date_of_birth):data[key]||''):data[key]||''} onChange={event=>updateField(key,event.target.value)} required={required} readOnly={key==='age'} maxLength={key==='aadhaar_last4'?4:key==='pincode'?6:undefined} inputMode={key==='aadhaar_last4'||key==='pincode'?'numeric':undefined} pattern={key==='aadhaar_last4'?'[0-9]{4}':key==='pincode'?'[0-9]{6}':undefined}/>}
+          {key==='age'&&<span className="mt-1 block text-xs font-normal text-slate-500">Calculated from date of birth.</span>}</label>)}
         {modal.type === 'Master' && data.photo_file_id && <div className="sm:col-span-2"><p className="label">Current photo</p><ProfilePhoto entity="master" profileId={data.master_id} fileId={data.photo_file_id} alt={`${data.name} profile`} className="h-20 w-20"/></div>}
         {modal.type === 'Student' && data.photo_file_id && <div className="sm:col-span-2"><p className="label">Current photo</p><ProfilePhoto entity="student" profileId={data.student_id} fileId={data.photo_file_id} alt={`${data.name} profile`} className="h-20 w-20"/></div>}
         {(modal.type === 'Master' || modal.type === 'Student') && <label className="label sm:col-span-2">Profile photo<input className="input mt-1" type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>setPhotoFile(event.target.files?.[0]||null)}/><span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG, or WebP. No app-imposed file-size limit.</span></label>}
@@ -205,6 +220,6 @@ function Actions({onEdit, onDelete, onReset}) {
   </div>
 }
 
-function Section({title,action,noAction=false,headers,rows}) {
-  return <section className="card overflow-hidden"><div className="flex items-center justify-between border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{!noAction&&<button onClick={action} className="btn-primary"><Plus size={17}/>Add New</button>}</div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{headers.map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead><tbody className="divide-y">{rows.map((row,index)=><tr key={index} className="hover:bg-slate-50">{row.map((cell,column)=><td key={column} className="whitespace-nowrap px-5 py-3">{cell}</td>)}</tr>)}</tbody></table>{rows.length===0&&<p className="py-10 text-center text-slate-400">No records found</p>}</div></section>
+function Section({title,action,noAction=false,headers,rows,exportHeadings,exportRows}) {
+  return <section className="card overflow-hidden"><div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2><div className="flex flex-wrap items-center gap-3"><ReportExportButtons title={title} filename={`vkm-${title}`} headings={exportHeadings} rows={exportRows}/>{!noAction&&<button onClick={action} className="btn-primary"><Plus size={17}/>Add New</button>}</div></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{headers.map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead><tbody className="divide-y">{rows.map((row,index)=><tr key={index} className="hover:bg-slate-50">{row.map((cell,column)=><td key={column} className="whitespace-nowrap px-5 py-3">{cell}</td>)}</tr>)}</tbody></table>{rows.length===0&&<p className="py-10 text-center text-slate-400">No records found</p>}</div></section>
 }

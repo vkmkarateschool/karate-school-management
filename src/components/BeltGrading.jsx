@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
+import ReportExportButtons from './ReportExportButtons'
 
 const BELT_LEVELS = ['White','Yellow','Orange','Green','Blue','Purple','Brown I','Brown II','Black']
 const BELT_PRICE_FIELDS = {
@@ -16,10 +17,13 @@ const BELT_PRICE_FIELDS = {
   'Black':'black_fee'
 }
 
-function normalizeBeltLevel(value) {
+function normalizeBeltLevel(value, beltLevels = BELT_LEVELS) {
   const normalized = String(value || '').trim().replace(/\s*belt$/i,'').trim().toLowerCase()
-  const aliases = {'brown 1':'Brown I','brown 2':'Brown II'}
-  return aliases[normalized] || BELT_LEVELS.find(level=>level.toLowerCase()===normalized) || ''
+  const aliases = {'brown 1':'brown i','brown 2':'brown ii'}
+  const canonical = aliases[normalized] || normalized
+  return beltLevels.find(level=>
+    String(level).trim().replace(/\s*belt$/i,'').trim().toLowerCase()===canonical
+  ) || ''
 }
 
 function localDate() {
@@ -119,6 +123,7 @@ export function BeltGradingPage({students = [], canAnnounce = false, canRegister
   const pastSessions = sessions.filter(item=>item.grading_date<today)
   const upcomingRecords = records.filter(item=>item.grading_date>=today && item.result==='Scheduled')
   const history = records.filter(item=>!upcomingRecords.includes(item))
+  const canExport = canAnnounce || canRegister
   const registrationRecord = modal?.type==='registration' ? modal.record : null
   const sessionRecord = modal?.type==='session' ? modal.record : null
 
@@ -131,10 +136,10 @@ export function BeltGradingPage({students = [], canAnnounce = false, canRegister
       ? <LoadingCard label="Loading belt grading..."/>
       : loadError ? <LoadErrorCard message={loadError}/>
       : <>
-        <GradingSessionsTable title="Announced belt grading dates" sessions={upcomingSessions} records={records} canManage={canAnnounce} onEdit={item=>setModal({type:'session',record:item})} onDelete={deleteSession}/>
-        {pastSessions.length>0 && <GradingSessionsTable title="Past grading dates" sessions={pastSessions} records={records} canManage={canAnnounce} onEdit={item=>setModal({type:'session',record:item})} onDelete={deleteSession}/>}
-        <GradingRegistrationsTable title="Upcoming student grading" records={upcomingRecords} canManage={canRegister} onEdit={record=>setModal({type:'registration',record})} onDelete={deleteRegistration}/>
-        <GradingRegistrationsTable title="Belt grading history" records={history} canManage={canRegister} onEdit={record=>setModal({type:'registration',record})} onDelete={deleteRegistration}/>
+        <GradingSessionsTable title="Announced belt grading dates" sessions={upcomingSessions} records={records} canManage={canAnnounce} canExport={canExport} onEdit={item=>setModal({type:'session',record:item})} onDelete={deleteSession}/>
+        {pastSessions.length>0 && <GradingSessionsTable title="Past grading dates" sessions={pastSessions} records={records} canManage={canAnnounce} canExport={canExport} onEdit={item=>setModal({type:'session',record:item})} onDelete={deleteSession}/>}
+        <GradingRegistrationsTable title="Upcoming student grading" records={upcomingRecords} canManage={canRegister} canExport={canExport} onEdit={record=>setModal({type:'registration',record})} onDelete={deleteRegistration}/>
+        <GradingRegistrationsTable title="Belt grading history" records={history} canManage={canRegister} canExport={canExport} onEdit={record=>setModal({type:'registration',record})} onDelete={deleteRegistration}/>
       </>}
     {sessionRecord && <GradingSessionModal session={sessionRecord} saving={saving} onClose={()=>setModal(null)} onSave={saveSession}/>}
     {registrationRecord && <GradingRegistrationModal
@@ -149,9 +154,12 @@ export function BeltGradingPage({students = [], canAnnounce = false, canRegister
   </div>
 }
 
-function GradingSessionsTable({title, sessions, records, canManage, onEdit, onDelete}) {
+function GradingSessionsTable({title, sessions, records, canManage, canExport, onEdit, onDelete}) {
+  const exportRows=sessions.map(item=>[
+    item.grading_date,item.location,records.filter(record=>record.session_id===item.session_id).length
+  ])
   return <section className="card overflow-hidden">
-    <div className="border-b px-5 py-4"><h2 className="font-bold">{title}</h2></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{canExport && <ReportExportButtons title={title} filename={`vkm-${title}`} headings={['Grading date','Location','Students scheduled']} rows={exportRows}/>}</div>
     {sessions.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Grading date','Location','Students scheduled',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
       <tbody className="divide-y">{sessions.map(item=>{
@@ -170,13 +178,19 @@ function GradingSessionsTable({title, sessions, records, canManage, onEdit, onDe
   </section>
 }
 
-function GradingRegistrationsTable({title, records, canManage, onEdit, onDelete}) {
+function GradingRegistrationsTable({title, records, canManage, canExport, onEdit, onDelete}) {
+  const exportRows=records.map(record=>[
+    record.student_name,record.father_name,record.gender,record.branch_name,record.grading_date,record.location,record.previous_belt,
+    record.target_belt,money(record.grading_fee),record.fee_status==='Pending'?'Not paid':record.fee_status,record.result
+  ])
   return <section className="card overflow-hidden">
-    <div className="border-b px-5 py-4"><h2 className="font-bold">{title}</h2></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">{title}</h2>{canExport && <ReportExportButtons title={title} filename={`vkm-${title}`} headings={['Student','Father','Gender','Branch','Grading date','Location','Current belt','Test belt','Grading fee','Payment','Result']} rows={exportRows}/>}</div>
     {records.length>0 ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Student','Branch','Grading date','Location','Current belt','Test belt','Grading fee','Payment','Result',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
+      <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Student','Father','Gender','Branch','Grading date','Location','Current belt','Test belt','Grading fee','Payment','Result',...(canManage?['Actions']:[])].map(header=><th key={header} className="px-5 py-3">{header}</th>)}</tr></thead>
       <tbody className="divide-y">{records.map(record=><tr key={record.registration_id} className="hover:bg-slate-50">
         <td className="px-5 py-3 font-medium">{record.student_name}</td>
+        <td className="px-5 py-3">{record.father_name || '-'}</td>
+        <td className="px-5 py-3">{record.gender || '-'}</td>
         <td className="px-5 py-3">{record.branch_name}</td>
         <td className="whitespace-nowrap px-5 py-3">{record.grading_date}</td>
         <td className="px-5 py-3">{record.location}</td>
@@ -213,6 +227,7 @@ function GradingSessionModal({session, saving, onClose, onSave}) {
 }
 
 function GradingRegistrationModal({record, students, sessions, brochures, saving, onClose, onSave}) {
+  const beltLevels = brochures[0]?.belt_levels || BELT_LEVELS
   const initialStudent = students.find(student=>student.student_id===record.student_id)
   const futureSessions = sessions.filter(item=>item.grading_date>=localDate())
   const availableSessions = futureSessions.some(item=>item.session_id===record.session_id)
@@ -222,21 +237,23 @@ function GradingRegistrationModal({record, students, sessions, brochures, saving
     registration_id:record.registration_id || '',
     session_id:record.session_id || futureSessions[0]?.session_id || '',
     student_id:record.student_id || '',
-    previous_belt:normalizeBeltLevel(record.previous_belt) || normalizeBeltLevel(initialStudent?.belt_rank),
-    target_belt:normalizeBeltLevel(record.target_belt),
+    previous_belt:normalizeBeltLevel(record.previous_belt,beltLevels) || normalizeBeltLevel(initialStudent?.belt_rank,beltLevels),
+    target_belt:normalizeBeltLevel(record.target_belt,beltLevels),
     result:record.result || 'Scheduled',
     fee_status:record.fee_status || 'Pending'
   })
   const student = students.find(item=>item.student_id===data.student_id)
   const brochure = brochures.find(item=>item.branch_id===student?.branch_id)
-  const previousIndex = BELT_LEVELS.indexOf(data.previous_belt)
-  const targetIndex = BELT_LEVELS.indexOf(data.target_belt)
+  const previousIndex = beltLevels.indexOf(data.previous_belt)
+  const targetIndex = beltLevels.indexOf(data.target_belt)
   const feeLevels = previousIndex>=0 && targetIndex>previousIndex
-    ? BELT_LEVELS.slice(previousIndex+1,targetIndex+1)
+    ? beltLevels.slice(previousIndex+1,targetIndex+1)
     : []
   const feeBreakdown = feeLevels.map(level=>({
     level,
-    amount:brochure?.[BELT_PRICE_FIELDS[level]]
+    amount:BELT_PRICE_FIELDS[level]
+      ? brochure?.[BELT_PRICE_FIELDS[level]]
+      : brochure?.custom_belts?.find(belt=>belt.belt_name===level)?.belt_fee
   }))
   const feeReady = feeBreakdown.length>0 && feeBreakdown.every(({amount})=>
     amount!=='' && amount!==null && amount!==undefined && Number.isFinite(Number(amount)) && Number(amount)>=0
@@ -250,11 +267,12 @@ function GradingRegistrationModal({record, students, sessions, brochures, saving
         <label className="label sm:col-span-2">Grading date and location<select className="input mt-1" value={data.session_id} onChange={event=>update('session_id',event.target.value)} required>
           <option value="">Select announced grading</option>{availableSessions.map(item=><option key={item.session_id} value={item.session_id}>{item.grading_date} · {item.location}</option>)}
         </select></label>
-        <label className="label sm:col-span-2">Student<select className="input mt-1" value={data.student_id} onChange={event=>{const selected=students.find(item=>item.student_id===event.target.value);setData(current=>({...current,student_id:event.target.value,previous_belt:normalizeBeltLevel(selected?.belt_rank)}))}} required disabled={!!record.registration_id}>
+        <label className="label sm:col-span-2">Student<select className="input mt-1" value={data.student_id} onChange={event=>{const selected=students.find(item=>item.student_id===event.target.value);setData(current=>({...current,student_id:event.target.value,previous_belt:normalizeBeltLevel(selected?.belt_rank,beltLevels)}))}} required disabled={!!record.registration_id}>
           <option value="">Select student</option>{students.map(item=><option key={item.student_id} value={item.student_id}>{item.name} ({item.student_id})</option>)}
         </select></label>
+        {student && <div className="rounded-lg bg-slate-50 p-3 text-sm sm:col-span-2"><p><span className="font-medium">Father:</span> {student.father_name || '-'}</p><p><span className="font-medium">Gender:</span> {student.gender || '-'}</p></div>}
         <label className="label">Current belt<input className="input mt-1 bg-slate-50" value={data.previous_belt} readOnly required/>{student&&!data.previous_belt&&<span role="alert" className="mt-1 block text-xs font-normal text-red-700">Update this student's profile belt rank before scheduling.</span>}</label>
-        <label className="label">Test belt<select className="input mt-1" value={data.target_belt} onChange={event=>update('target_belt',event.target.value)} required><option value="">Select test belt</option>{BELT_LEVELS.slice(Math.max(previousIndex+1,0)).map(level=><option key={level} value={level}>{level}</option>)}</select></label>
+        <label className="label">Test belt<select className="input mt-1" value={data.target_belt} onChange={event=>update('target_belt',event.target.value)} required><option value="">Select test belt</option>{beltLevels.slice(Math.max(previousIndex+1,0)).map(level=><option key={level} value={level}>{level}</option>)}</select></label>
         <label className="label">Belt fee<input className="input mt-1 bg-slate-50" type="text" value={feeReady?money(feeTotal):''} readOnly aria-label={`Total belt fee for ${feeLevels.join(' and ')}`}/>{feeReady&&<span className="mt-1 block text-xs font-normal text-slate-500">{feeBreakdown.map(item=>`${item.level}: ${money(item.amount)}`).join(' + ')}</span>}{data.target_belt&&!feeReady&&<span role="alert" className="mt-1 block text-xs font-normal text-red-700">Set each belt price from {feeLevels.join(' through ')} in the branch brochure before scheduling.</span>}</label>
         <label className="label">Payment status<select className="input mt-1" value={data.fee_status} onChange={event=>update('fee_status',event.target.value)}><option value="Pending">Not paid</option><option value="Paid">Paid</option></select></label>
         <label className="label">Result<select className="input mt-1" value={data.result} onChange={event=>update('result',event.target.value)}><option value="Scheduled">Scheduled</option><option value="Passed">Passed</option><option value="Failed">Failed</option></select></label>
@@ -264,13 +282,15 @@ function GradingRegistrationModal({record, students, sessions, brochures, saving
   </ModalFrame>
 }
 
-export function BeltBrochurePage({branches = [], branch = null, isAdmin = false, canManage = false}) {
+export function BeltBrochurePage({branches = [], branch = null, isAdmin = false, canManage = false, canExport = false}) {
   const [brochures, setBrochures] = useState([])
   const [selectedBranchId, setSelectedBranchId] = useState('')
   const [draft, setDraft] = useState({})
+  const [newBeltName, setNewBeltName] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [addingBelt, setAddingBelt] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -297,10 +317,15 @@ export function BeltBrochurePage({branches = [], branch = null, isAdmin = false,
   const current = brochures.find(item=>item.branch_id===selectedBranchId)
   useEffect(() => {
     if (!current) return
-    setDraft(Object.fromEntries(BELT_LEVELS.map(level=>[
-      BELT_PRICE_FIELDS[level],
-      current[BELT_PRICE_FIELDS[level]] ?? ''
-    ])))
+    setDraft({
+      ...Object.fromEntries(BELT_LEVELS.map(level=>[
+        BELT_PRICE_FIELDS[level],
+        current[BELT_PRICE_FIELDS[level]] ?? ''
+      ])),
+      custom_belt_fees:Object.fromEntries((current.custom_belts || []).map(belt=>[
+        belt.belt_id,belt.belt_fee ?? ''
+      ]))
+    })
   }, [current])
 
   const save = async event => {
@@ -308,7 +333,11 @@ export function BeltBrochurePage({branches = [], branch = null, isAdmin = false,
     if (saving || !current) return
     setSaving(true)
     try {
-      await api.post('saveBeltBrochure',{branch_id:selectedBranchId,...draft})
+      await api.post('saveBeltBrochure',{
+        branch_id:selectedBranchId,
+        ...draft,
+        custom_belt_fees:draft.custom_belt_fees || {}
+      })
       toast.success('Belt fees brochure saved')
       await load()
     } catch (error) {
@@ -317,24 +346,75 @@ export function BeltBrochurePage({branches = [], branch = null, isAdmin = false,
       setSaving(false)
     }
   }
+  const addBelt = async event => {
+    event.preventDefault()
+    if (addingBelt || !newBeltName.trim()) return
+    setAddingBelt(true)
+    try {
+      await api.post('addBeltLevel',{belt_name:newBeltName})
+      toast.success(`${newBeltName.trim()} belt added after Black`)
+      setNewBeltName('')
+      await load()
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setAddingBelt(false)
+    }
+  }
+  const removeBelt = async belt => {
+    if (!confirm(`Remove ${belt.belt_name} from every branch? This is only allowed when it is unused.`)) return
+    try {
+      await api.post('deleteBeltLevel',{belt_id:belt.belt_id})
+      toast.success(`${belt.belt_name} belt removed`)
+      await load()
+    } catch (error) {
+      toast.error(error.message)
+    }
+  }
   const update = (field,value) => setDraft(currentDraft=>({...currentDraft,[field]:value}))
+  const updateCustomFee = (beltId,value) => setDraft(currentDraft=>({
+    ...currentDraft,
+    custom_belt_fees:{
+      ...(currentDraft.custom_belt_fees || {}),
+      [beltId]:value
+    }
+  }))
   const branchName = current?.branch_name || branch?.branch_name || '-'
+  const beltLevels=current?.belt_levels || BELT_LEVELS
+  const customBelts=current?.custom_belts || []
+  const brochureRows = current ? beltLevels.map(level=>{
+    const standardField=BELT_PRICE_FIELDS[level]
+    const customBelt=customBelts.find(item=>item.belt_name===level)
+    const fee=standardField
+      ? draft[standardField] ?? current[standardField] ?? ''
+      : draft.custom_belt_fees?.[customBelt?.belt_id] ?? customBelt?.belt_fee ?? ''
+    return [branchName,level,fee]
+  }) : []
 
   return <div className="space-y-4">
     {isAdmin && <label className="label block max-w-sm">Branch<select className="input mt-1" value={selectedBranchId} onChange={event=>setSelectedBranchId(event.target.value)}><option value="">Select branch</option>{branches.map(item=><option key={item.branch_id} value={item.branch_id}>{item.branch_name}</option>)}</select></label>}
+    {canManage && <form onSubmit={addBelt} className="card flex flex-wrap items-end gap-3 p-5">
+      <label className="label min-w-56 flex-1">Add a custom belt<input className="input mt-1" value={newBeltName} onChange={event=>setNewBeltName(event.target.value)} maxLength={50} required placeholder="e.g. Red"/></label>
+      <p className="w-full text-sm text-slate-500">New belts are added after Black for all branches. Set each branch's fee in its brochure.</p>
+      <button className="btn-primary" disabled={addingBelt}>{addingBelt?'Adding...':'Add belt'}</button>
+    </form>}
     <section className="card overflow-hidden">
-      <div className="border-b px-5 py-4"><h2 className="font-bold">Belt fees brochure · {branchName}</h2><p className="mt-1 text-sm text-slate-500">Belt fee used when a student is scheduled for that test belt.</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><div><h2 className="font-bold">Belt fees brochure · {branchName}</h2><p className="mt-1 text-sm text-slate-500">Belt fee used when a student is scheduled for that test belt.</p></div>{canExport && <ReportExportButtons title={`Belt fees brochure - ${branchName}`} filename={`vkm-belt-fees-${branchName}`} headings={['Branch','Test belt','Belt fee']} rows={brochureRows} disabled={loading || !!loadError}/>}</div>
       {loading ? <LoadingCard label="Loading belt fees..."/> : loadError ? <LoadErrorCard message={loadError}/> : !current ? <p className="py-10 text-center text-slate-400">Select a branch to view its brochure</p>
       : <form onSubmit={save}>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">Test belt</th><th className="px-5 py-3">Belt fee</th></tr></thead>
-          <tbody className="divide-y">{BELT_LEVELS.map(level=>{
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-5 py-3">Test belt</th><th className="px-5 py-3">Belt fee</th>{canManage&&<th className="px-5 py-3">Actions</th>}</tr></thead>
+          <tbody className="divide-y">{beltLevels.map(level=>{
             const field=BELT_PRICE_FIELDS[level]
-            return <tr key={level}><td className="px-5 py-3 font-medium">{level}</td><td className="px-5 py-3">
-              {canManage
-                ? <input className="input max-w-xs" type="number" min="0" step="0.01" value={draft[field] ?? ''} onChange={event=>update(field,event.target.value)} aria-label={`${level} belt fee`} placeholder="Not set"/>
-                : <span>{money(current[field])}</span>}
-            </td></tr>
+            const customBelt=customBelts.find(item=>item.belt_name===level)
+            const fee=field ? draft[field] ?? '' : draft.custom_belt_fees?.[customBelt?.belt_id] ?? ''
+            return <tr key={customBelt?.belt_id || level}>
+              <td className="px-5 py-3 font-medium">{level}</td>
+              <td className="px-5 py-3">{canManage
+                ? <input className="input max-w-xs" type="number" min="0" step="0.01" value={fee} onChange={event=>field?update(field,event.target.value):updateCustomFee(customBelt.belt_id,event.target.value)} aria-label={`${level} belt fee`} placeholder="Not set"/>
+                : <span>{money(field ? current[field] : customBelt?.belt_fee)}</span>}</td>
+              {canManage&&<td className="px-5 py-3">{customBelt&&<button type="button" onClick={()=>removeBelt(customBelt)} className="text-slate-400 hover:text-crimson" aria-label={`Remove ${level} belt`} title="Remove custom belt"><Trash2 size={17}/></button>}</td>}
+            </tr>
           })}</tbody>
         </table></div>
         {canManage && <div className="flex justify-end border-t px-5 py-4"><button className="btn-primary" disabled={saving}>{saving?'Saving...':'Save brochure'}</button></div>}

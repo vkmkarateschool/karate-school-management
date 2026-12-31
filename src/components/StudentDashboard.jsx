@@ -50,11 +50,13 @@ export default function StudentDashboard() {
         <p><span className="text-slate-400">Phone:</span> <strong>{profile?.phone || '-'}</strong></p>
         <p><span className="text-slate-400">Date of Birth:</span> <strong>{profile?.date_of_birth || '-'}</strong></p>
         <p><span className="text-slate-400">Age:</span> <strong>{profile?.age || '-'}</strong></p>
+        <p><span className="text-slate-400">Gender:</span> <strong>{profile?.gender || '-'}</strong></p>
         <p><span className="text-slate-400">Joined:</span> <strong>{profile?.join_date || '-'}</strong></p>
         <p><span className="text-slate-400">Father:</span> <strong>{profile?.father_name || '-'}</strong></p>
         <p><span className="text-slate-400">Mother:</span> <strong>{profile?.mother_name || '-'}</strong></p>
         <p><span className="text-slate-400">Address:</span> <strong>{profile?.address || '-'}</strong></p>
-        <p><span className="text-slate-400">State:</span> <strong>{profile?.state || '-'}</strong></p>
+        <p><span className="text-slate-400">State / UT:</span> <strong>{profile?.state || '-'}</strong></p>
+        <p><span className="text-slate-400">Pincode:</span> <strong>{profile?.pincode || '-'}</strong></p>
         <p><span className="text-slate-400">Aadhaar (last 4):</span> <strong>{profile?.aadhaar_last4 ? `•••• ${profile.aadhaar_last4}` : '-'}</strong></p>
       </div>
     </section>
@@ -104,7 +106,7 @@ export default function StudentDashboard() {
           {fees.length === 0 && <p className="py-10 text-center text-slate-400">No fee records</p>}
         </div>
       </section>}/>
-      <Route path="tournaments" element={<TournamentsPage students={profile?[profile]:[]}/>}/>
+      <Route path="tournaments" element={<TournamentsPage students={profile?[profile]:[]} branch={branch}/>}/>
       <Route path="belt-grading" element={<BeltGradingPage onSaved={()=>load(false)}/>}/>
       <Route path="belt-fees" element={<BeltBrochurePage branch={branch}/>}/>
       <Route path="*" element={<Navigate to="/student-dashboard/attendance" replace/>}/>

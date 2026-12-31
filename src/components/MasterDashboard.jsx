@@ -4,9 +4,11 @@ import { LoaderCircle, Plus, Pencil, KeyRound, Download, Printer } from 'lucide-
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
 import { calculateStudentAge } from '../services/studentAge'
+import { INDIAN_STATES_AND_UTS } from '../services/indiaLocations'
 import { uploadProfilePhoto } from '../services/profilePhotos'
 import ProfilePhotoUploadStatus from './ProfilePhotoUploadStatus'
 import { downloadStudentCsv, printStudentReport } from '../services/studentExports'
+import ReportExportButtons from './ReportExportButtons'
 import ProfilePhoto from './ProfilePhoto'
 import TemporaryCredentials from './TemporaryCredentials'
 import { AttendanceRegister, MonthlyFeesRegister } from './StudentRegisters'
@@ -99,7 +101,7 @@ export default function MasterDashboard() {
     </div>
 
     {resetRequests.length > 0 && <section className="card mb-6 overflow-hidden">
-      <div className="border-b px-5 py-4"><h2 className="font-bold">Password reset requests</h2></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">Password reset requests</h2><ReportExportButtons title="Password reset requests" filename="vkm-password-reset-requests" headings={['Student','Mobile ending','Requested at','Status']} rows={resetRequests.map(request=>[request.student_name,request.mobile.slice(-4),request.created_at,request.status])}/></div>
       <ul className="divide-y">{resetRequests.map(request=><li key={request.request_id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><p className="font-semibold">{request.student_name}</p><p className="text-sm text-slate-500">Mobile ending {request.mobile.slice(-4)} · {request.created_at}</p></div><button onClick={()=>resetStudentPassword(request.student_id,request.request_id)} className="btn-secondary"><KeyRound size={16}/>Reset password</button></li>)}</ul>
     </section>}
 
@@ -118,21 +120,21 @@ export default function MasterDashboard() {
       <Route path="students" element={<section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><h2 className="font-bold">My Students</h2><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>exportStudents(downloadStudentCsv)} disabled={!students.length} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"><Download size={16}/>Excel CSV</button><button type="button" onClick={()=>exportStudents(printStudentReport)} disabled={!students.length} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"><Printer size={16}/>Print / Save PDF</button><button onClick={()=>setModal({})} className="btn-primary"><Plus size={17}/>Add Student</button></div></div>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Name','Age','Date of Birth','Belt Rank','Mobile/Login ID','Father','Mother','Address','State','Aadhaar (last 4)','Join Date','Actions'].map(header=><th key={header} className="px-4 py-3">{header}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Photo','Name','Age','Date of Birth','Gender','Belt Rank','Mobile/Login ID','Father','Mother','Address','State / UT','Pincode','Aadhaar (last 4)','Join Date','Actions'].map(header=><th key={header} className="px-4 py-3">{header}</th>)}</tr></thead>
           <tbody className="divide-y">{students.map(student=><tr key={student.student_id} className="hover:bg-slate-50">
             <td className="px-4 py-3"><ProfilePhoto entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-10 w-10"/></td>
-            <td className="px-4 py-3 font-medium">{student.name}</td><td className="px-4 py-3">{student.age}</td><td className="px-4 py-3">{student.date_of_birth||'-'}</td><td className="px-4 py-3">{student.belt_rank}</td><td className="px-4 py-3">{student.phone}</td><td className="px-4 py-3">{student.father_name||'-'}</td><td className="px-4 py-3">{student.mother_name||'-'}</td>
-            <td className="px-4 py-3">{student.address||'-'}</td><td className="px-4 py-3">{student.state||'-'}</td>
+            <td className="px-4 py-3 font-medium">{student.name}</td><td className="px-4 py-3">{student.age}</td><td className="px-4 py-3">{student.date_of_birth||'-'}</td><td className="px-4 py-3">{student.gender||'-'}</td><td className="px-4 py-3">{student.belt_rank}</td><td className="px-4 py-3">{student.phone}</td><td className="px-4 py-3">{student.father_name||'-'}</td><td className="px-4 py-3">{student.mother_name||'-'}</td>
+            <td className="px-4 py-3">{student.address||'-'}</td><td className="px-4 py-3">{student.state||'-'}</td><td className="px-4 py-3">{student.pincode||'-'}</td>
             <td className="px-4 py-3">{student.aadhaar_last4 ? `•••• ${student.aadhaar_last4}` : '-'}</td><td className="px-4 py-3">{student.join_date}</td>
             <td className="px-4 py-3"><div className="flex gap-3"><button type="button" onClick={()=>setModal(student)} className="text-crimson" aria-label={`Edit ${student.name}`}><Pencil size={17}/></button><button type="button" onClick={()=>resetStudentPassword(student.student_id)} className="text-slate-500 hover:text-crimson" aria-label={`Reset ${student.name}'s password`}><KeyRound size={17}/></button></div></td>
           </tr>)}</tbody>
         </table>{students.length===0&&<p className="py-10 text-center text-slate-400">No assigned students</p>}</div>
       </section>}/>
-      <Route path="attendance" element={<AttendanceRegister students={students} branchName={branch?.branch_name || ''}/>}/>
-      <Route path="fees" element={<MonthlyFeesRegister students={students} branchName={branch?.branch_name || ''}/>}/>
-      <Route path="tournaments" element={<TournamentsPage students={students} canManageFees canRegister/>}/>
+      <Route path="attendance" element={<AttendanceRegister students={students} branchName={branch?.branch_name || ''} canExport/>}/>
+      <Route path="fees" element={<MonthlyFeesRegister students={students} branchName={branch?.branch_name || ''} canExport/>}/>
+      <Route path="tournaments" element={<TournamentsPage students={students} branch={branch} canManageFees canRegister/>}/>
       <Route path="belt-grading" element={<BeltGradingPage students={students} canRegister onSaved={()=>load(false)}/>}/>
-      <Route path="belt-fees" element={<BeltBrochurePage branch={branch} canManage/>}/>
+      <Route path="belt-fees" element={<BeltBrochurePage branch={branch} canManage canExport/>}/>
       <Route path="*" element={<Navigate to="/master-dashboard/students" replace/>}/>
     </Routes>
     {modal && <StudentModal student={modal} onClose={()=>setModal(null)} onSave={saveStudent}/>}
@@ -147,6 +149,7 @@ function StudentModal({student, onClose, onSave}) {
     name:student.name || '',
     age:student.age || '',
     date_of_birth:student.date_of_birth || '',
+    gender:student.gender || '',
     belt_rank:student.belt_rank || '',
     phone:student.phone || '',
     join_date:student.join_date || '',
@@ -154,13 +157,14 @@ function StudentModal({student, onClose, onSave}) {
     mother_name:student.mother_name || '',
     address:student.address || '',
     state:student.state || '',
+    pincode:student.pincode || '',
     aadhaar_last4:student.aadhaar_last4 || ''
   })
   const fields = [
-    ['name','Name','text',true],['age','Age','number',true],['date_of_birth','Date of Birth','date',true],['belt_rank','Belt Rank','text',true],
+    ['name','Name','text',true],['age','Age','number',true],['date_of_birth','Date of Birth','date',true],['gender','Gender','select',true],['belt_rank','Belt Rank','text',true],
     ['phone','Mobile Number','tel',true],['join_date','Join Date','date',true],
     ['father_name','Father Name','text',false],['mother_name','Mother Name','text',false],
-    ['address','Address','text',false],['state','State','text',false],
+    ['address','Address','text',false],['state','State / Union Territory','state',true],['pincode','Pincode (6 digits)','text',true],
     ['aadhaar_last4','Aadhaar (last 4 digits)','text',false]
   ]
   const updateField = (key, value) => setData(current => ({
@@ -172,7 +176,12 @@ function StudentModal({student, onClose, onSave}) {
     <form onSubmit={event=>{event.preventDefault();onSave(data,photoFile)}} className="card max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
       <div className="mb-5 flex justify-between"><h2 className="font-bold">{student.student_id?'Edit':'Create'} Student</h2><button type="button" onClick={onClose} className="text-2xl text-slate-400" aria-label="Close">×</button></div>
       {student.photo_file_id && <div className="mb-4"><p className="label">Current photo</p><ProfilePhoto entity="student" profileId={student.student_id} fileId={student.photo_file_id} alt={`${student.name} profile`} className="h-20 w-20"/></div>}
-      <div className="grid gap-4 sm:grid-cols-2">{fields.map(([key,label,type,required])=><label key={key} className="label">{label}<input className={`input mt-1 ${key==='age'?'bg-slate-50':''}`} type={type} value={key==='age'?(data.date_of_birth?calculateStudentAge(data.date_of_birth):data[key]):data[key]} onChange={event=>updateField(key,event.target.value)} required={required} readOnly={key==='age'} maxLength={key==='aadhaar_last4'?4:undefined} inputMode={key==='aadhaar_last4'?'numeric':undefined} pattern={key==='aadhaar_last4'?'[0-9]{4}':undefined}/>{key==='age'&&<span className="mt-1 block text-xs font-normal text-slate-500">Calculated from date of birth.</span>}</label>)}
+      <div className="grid gap-4 sm:grid-cols-2">{fields.map(([key,label,type,required])=><label key={key} className="label">{label}{type==='select'
+        ? <select className="input mt-1" value={data[key]||''} onChange={event=>updateField(key,event.target.value)} required={required}><option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Transgender">Transgender</option></select>
+        : type==='state'
+          ? <select className="input mt-1" value={data[key]||''} onChange={event=>updateField(key,event.target.value)} required={required}><option value="">Select State / UT</option>{data[key]&&!INDIAN_STATES_AND_UTS.includes(data[key])&&<option value={data[key]}>{data[key]} (existing)</option>}{INDIAN_STATES_AND_UTS.map(state=><option key={state} value={state}>{state}</option>)}</select>
+          : <input className={`input mt-1 ${key==='age'?'bg-slate-50':''}`} type={type} value={key==='age'?(data.date_of_birth?calculateStudentAge(data.date_of_birth):data[key]):data[key]} onChange={event=>updateField(key,event.target.value)} required={required} readOnly={key==='age'} maxLength={key==='aadhaar_last4'?4:key==='pincode'?6:undefined} inputMode={key==='aadhaar_last4'||key==='pincode'?'numeric':undefined} pattern={key==='aadhaar_last4'?'[0-9]{4}':key==='pincode'?'[0-9]{6}':undefined}/>}
+        {key==='age'&&<span className="mt-1 block text-xs font-normal text-slate-500">Calculated from date of birth.</span>}</label>)}
         <label className="label sm:col-span-2">Profile photo<input className="input mt-1" type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>setPhotoFile(event.target.files?.[0]||null)}/><span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG, or WebP. No app-imposed file-size limit.</span></label>
       </div>
       <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="btn-secondary">Cancel</button><button className="btn-primary">Save</button></div>

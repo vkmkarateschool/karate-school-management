@@ -1,23 +1,33 @@
 const CACHE_TTL = 21600;
-const SHEET_SCHEMA_VERSION = '11'; // Increment when SCHEMAS changes.
+const SHEET_SCHEMA_VERSION = '16'; // Increment when SCHEMAS changes.
 const SCHEMAS = {
   Users:['user_id','username','password_hash','password_salt','role','reference_id','must_change_password'],
   Branches:['branch_id','branch_name','location','contact_number'],
   Masters:['master_id','name','belt_rank','phone','email','branch_id','father_name','aadhaar_last4','photo_file_id'],
   Master_Branches:['master_id','branch_id'],
-  Students:['student_id','name','age','belt_rank','phone','branch_id','master_id','join_date','father_name','mother_name','aadhaar_last4','photo_file_id','date_of_birth','address','state'],
+  Students:['student_id','name','age','belt_rank','phone','branch_id','master_id','join_date','father_name','mother_name','aadhaar_last4','photo_file_id','date_of_birth','address','state','gender','pincode'],
   Attendance:['attendance_id','student_id','month_year','attendance_days','total_classes'],
   Daily_Attendance:['attendance_id','student_id','attendance_date','attendance_status'],
   Fees:['fee_id','student_id','month_year','fee_amount','fee_status','payment_date'],
   Tournaments:['tournament_id','name','event_date','location','registration_deadline','tournament_fee','travel_fee','kata_fee','kumite_fee','team_kata_fee','team_kumite_fee','team_kata_participants','team_kumite_participants'],
-  Tournament_Registrations:['registration_id','tournament_id','student_id','categories','event_fee','travel_fee','total_fee','include_travel','fee_status'],
+  Tournament_Brochures:['brochure_id','branch_id','tournament_id','kata_fee','kumite_fee','team_kata_fee','team_kata_participants','team_kumite_fee','team_kumite_participants'],
+  Tournament_Registrations:['registration_id','tournament_id','student_id','categories','event_fee','travel_fee','total_fee','include_travel','fee_status','weight'],
   Belt_Gradings:['grading_id','student_id','grading_date','previous_belt','target_belt','awarded_belt','result','grading_fee','fee_status'],
   Grading_Sessions:['session_id','grading_date','location'],
   Belt_Brochures:['brochure_id','branch_id','white_fee','yellow_fee','orange_fee','green_fee','blue_fee','purple_fee','brown_i_fee','brown_ii_fee','black_fee'],
+  Custom_Belts:['belt_id','belt_name','sort_order'],
+  Belt_Brochure_Items:['item_id','branch_id','belt_id','belt_fee'],
   Belt_Grading_Registrations:['registration_id','session_id','student_id','previous_belt','target_belt','awarded_belt','result','grading_fee','fee_status'],
   Password_Requests:['request_id','student_id','mobile','master_id','created_at','status']
 };
 const BELT_LEVELS = ['White','Yellow','Orange','Green','Blue','Purple','Brown I','Brown II','Black'];
+const INDIAN_STATES_AND_UTS = [
+  'Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana',
+  'Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur',
+  'Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana',
+  'Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Andaman and Nicobar Islands','Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu','Delhi','Jammu and Kashmir','Ladakh','Lakshadweep','Puducherry'
+];
 const BELT_PRICE_FIELDS = {
   'White':'white_fee',
   'Yellow':'yellow_fee',
@@ -78,6 +88,7 @@ function handleRequest(p) {
       case 'dailyAttendance': return json(true, {data:readManagedDailyAttendance(session,p.attendance_date)});
       case 'fees': return json(true, {data:readManagedMonthlyRecords('Fees', session,p.month_year)});
       case 'tournaments': return json(true, {data:readAll('Tournaments').sort((left,right)=>left.event_date.localeCompare(right.event_date))});
+      case 'tournamentBrochures': return json(true, {data:readManagedTournamentBrochures(session)});
       case 'tournamentRegistrations': return json(true, {data:readManagedTournamentRegistrations(session)});
       case 'beltGradings': return json(true, {data:readManagedBeltGradings(session)});
       case 'gradingSessions': return json(true, {data:readAll('Grading_Sessions').sort((left,right)=>left.grading_date.localeCompare(right.grading_date))});
@@ -125,7 +136,7 @@ function handleRequest(p) {
       case 'saveFee': return json(true, {data:saveFee(session,p)});
       case 'saveTournament': if (session.role !== 'Admin') deny(); return json(true, {data:saveTournament(p)});
       case 'deleteTournament': if (session.role !== 'Admin') deny(); deleteTournament(p.tournament_id); return json(true);
-      case 'saveTournamentFees': return json(true, {data:saveTournamentFees(session,p)});
+      case 'saveTournamentBrochure': return json(true, {data:saveTournamentBrochure(session,p)});
       case 'saveTournamentRegistration': return json(true, {data:saveTournamentRegistration(session,p)});
       case 'deleteTournamentRegistration': deleteTournamentRegistration(session,p.registration_id); return json(true);
       case 'saveBeltGrading': if (session.role !== 'Admin') deny(); return json(true, {data:saveBeltGrading(p)});
@@ -135,6 +146,8 @@ function handleRequest(p) {
       case 'saveGradingRegistration': return json(true, {data:saveGradingRegistration(session,p)});
       case 'deleteGradingRegistration': deleteGradingRegistration(session,p.registration_id); return json(true);
       case 'saveBeltBrochure': return json(true, {data:saveBeltBrochure(session,p)});
+      case 'addBeltLevel': return json(true, {data:addBeltLevel(session,p)});
+      case 'deleteBeltLevel': deleteBeltLevel(session,p.belt_id); return json(true);
       default: throw new Error('Unknown action: ' + action);
     }
   } catch (err) { return json(false, null, err.message || String(err)); }
@@ -402,19 +415,30 @@ function deleteBranch(branchId) {
 function saveStudent(p) {
   validateMobile(p.phone, 'Student mobile number');
   validateAadhaarLastFour(p.aadhaar_last4);
+  const gender = String(p.gender || '').trim();
+  if (['Male','Female','Transgender'].indexOf(gender)<0) {
+    throw new Error('Select Male, Female, or Transgender for student gender');
+  }
+  const existing = p.student_id ? getById('Students', 'student_id', p.student_id) : null;
+  const state = String(p.state || (existing && existing.state) || '').trim();
+  const existingState=String(existing && existing.state || '').trim();
+  if (INDIAN_STATES_AND_UTS.indexOf(state)<0 && !(existingState && state===existingState)) {
+    throw new Error('Select a valid Indian State or Union Territory');
+  }
+  const pincode = String(p.pincode===undefined ? (existing && existing.pincode || '') : p.pincode).trim();
+  if (!/^\d{6}$/.test(pincode)) throw new Error('Enter a valid 6-digit pincode');
   const selectedBranch = readAll('Branches').find(branch=>branch.branch_id===String(p.branch_id || ''));
   const isInactiveBranch = selectedBranch && String(selectedBranch.branch_name || '').trim().toLowerCase()==='inactive';
   if (p.master_id ? !masterHasBranch(p.master_id,p.branch_id) : !isInactiveBranch) {
     throw new Error('Select a Master assigned to this branch');
   }
-  const existing = p.student_id ? getById('Students', 'student_id', p.student_id) : null;
   const dateOfBirth = String(p.date_of_birth || (existing && existing.date_of_birth) || '');
   if (!dateOfBirth) throw new Error('Date of birth is required to calculate age');
   const age = calculateStudentAge(dateOfBirth);
   const profile = upsert('Students', 'student_id', p.student_id, {
     name:p.name, age:age, date_of_birth:dateOfBirth, belt_rank:p.belt_rank, phone:p.phone, branch_id:p.branch_id,
     master_id:p.master_id, join_date:p.join_date, father_name:p.father_name,
-    mother_name:p.mother_name, aadhaar_last4:p.aadhaar_last4, address:p.address, state:p.state
+    mother_name:p.mother_name, aadhaar_last4:p.aadhaar_last4, address:p.address, state:state, gender:gender, pincode:pincode
   });
   return {data:profile, credentials:ensureUserAccount('Student', profile.phone)};
 }
@@ -497,6 +521,8 @@ function readManagedGradingRegistrations(session) {
         student_name:student.name,
         branch_id:student.branch_id,
         branch_name:branchesById[student.branch_id]?.branch_name || '-',
+        father_name:student.father_name || '',
+        gender:student.gender || '',
         grading_date:gradingSession.grading_date,
         location:gradingSession.location
       };
@@ -522,12 +548,47 @@ function readManagedTournamentRegistrations(session) {
         include_travel:String(record.include_travel).toLowerCase()==='true',
         student_name:student.name,
         branch_name:branchesById[student.branch_id]?.branch_name || '-',
+        father_name:student.father_name || '',
+        gender:student.gender || '',
+        date_of_birth:student.date_of_birth || '',
+        age:student.age || '',
         tournament_name:tournament.name,
         event_date:tournament.event_date,
         location:tournament.location
       };
     })
     .sort((left,right)=>right.event_date.localeCompare(left.event_date));
+}
+function readManagedTournamentBrochures(session) {
+  let branches;
+  if (session.role==='Admin') {
+    branches=readAll('Branches');
+  } else if (session.role==='Master') {
+    requireSelectedProfile(session);
+    const branch=getById('Branches','branch_id',session.branch_id);
+    if (!branch) throw new Error('Selected branch not found');
+    branches=[branch];
+  } else if (session.role==='Student') {
+    requireSelectedProfile(session);
+    const student=getById('Students','student_id',session.reference_id);
+    if (!student) throw new Error('Student profile not found');
+    const branch=getById('Branches','branch_id',student.branch_id);
+    if (!branch) throw new Error('Student branch not found');
+    branches=[branch];
+  } else {
+    deny();
+  }
+  const branchById=Object.create(null);
+  const tournamentById=Object.create(null);
+  branches.forEach(branch=>{branchById[branch.branch_id]=branch;});
+  readAll('Tournaments').forEach(tournament=>{tournamentById[tournament.tournament_id]=tournament;});
+  return readAll('Tournament_Brochures')
+    .filter(record=>branchById[record.branch_id] && tournamentById[record.tournament_id])
+    .map(record=>({
+      ...record,
+      branch_name:branchById[record.branch_id].branch_name,
+      tournament_name:tournamentById[record.tournament_id].name
+    }));
 }
 function readManagedBeltBrochures(session) {
   let branches;
@@ -550,10 +611,23 @@ function readManagedBeltBrochures(session) {
   }
   const savedByBranch = Object.create(null);
   readAll('Belt_Brochures').forEach(brochure=>{savedByBranch[brochure.branch_id]=brochure;});
+  const customBelts=getCustomBeltLevels();
+  const customFees=readAll('Belt_Brochure_Items');
+  const beltLevels=getAllBeltLevels();
   return branches.map(branch=>{
     const empty = {brochure_id:'',branch_id:branch.branch_id,branch_name:branch.branch_name};
     Object.keys(BELT_PRICE_FIELDS).forEach(level=>{empty[BELT_PRICE_FIELDS[level]]='';});
-    return {...empty,...savedByBranch[branch.branch_id],branch_name:branch.branch_name};
+    const custom_belts=customBelts.map(belt=>{
+      const fee=customFees.find(item=>item.branch_id===branch.branch_id && item.belt_id===belt.belt_id);
+      return {...belt,belt_fee:fee?.belt_fee ?? ''};
+    });
+    return {
+      ...empty,
+      ...savedByBranch[branch.branch_id],
+      branch_name:branch.branch_name,
+      belt_levels:beltLevels,
+      custom_belts:custom_belts
+    };
   });
 }
 function saveGradingSession(p) {
@@ -609,11 +683,97 @@ function saveBeltBrochure(session,p) {
       }
       values[field]=amount;
     });
+    const submittedCustomFees=p.custom_belt_fees && typeof p.custom_belt_fees==='object'
+      ? p.custom_belt_fees
+      : {};
+    const existingCustomFees=readAll('Belt_Brochure_Items')
+      .filter(item=>item.branch_id===branchId);
+    getCustomBeltLevels().forEach(belt=>{
+      const existingFee=existingCustomFees.find(item=>item.belt_id===belt.belt_id);
+      const submitted=Object.prototype.hasOwnProperty.call(submittedCustomFees,belt.belt_id);
+      if (!submitted && existingFee) return;
+      const text=String(submitted ? submittedCustomFees[belt.belt_id] : '').trim();
+      const amount=text==='' ? '' : Number(text);
+      if (text!=='' && (!Number.isFinite(amount) || amount<0)) {
+        throw new Error(`${belt.belt_name} belt fee must be a non-negative number`);
+      }
+      if (text!=='' || existingFee) {
+        upsertLocked('Belt_Brochure_Items','item_id',existingFee?.item_id || '',{
+          branch_id:branchId,
+          belt_id:belt.belt_id,
+          belt_fee:amount
+        });
+      }
+    });
     const existing = readAll('Belt_Brochures').find(item=>item.branch_id===branchId);
     return upsertLocked('Belt_Brochures','brochure_id',existing?.brochure_id || '',values);
   } finally {
     lock.releaseLock();
   }
+}
+function addBeltLevel(session,p) {
+  if (session.role!=='Admin' && session.role!=='Master') deny();
+  if (session.role==='Master') requireSelectedProfile(session);
+  const beltName=String(p.belt_name || '').trim().replace(/\s+/g,' ');
+  if (!beltName) throw new Error('Belt name is required');
+  if (beltName.length>50 || !/^[A-Za-z0-9][A-Za-z0-9 .'-]{0,49}$/.test(beltName)) {
+    throw new Error('Enter a belt name using up to 50 letters, numbers, spaces, apostrophes, periods, or hyphens');
+  }
+  const normalized=normalizeBeltName(beltName);
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (getAllBeltLevels().some(level=>normalizeBeltName(level)===normalized)) {
+      throw new Error('That belt already exists');
+    }
+    const customBelts=getCustomBeltLevels();
+    const nextOrder=customBelts.reduce((maximum,belt)=>Math.max(maximum,Number(belt.sort_order)||0),0)+1;
+    return upsertLocked('Custom_Belts','belt_id','',{belt_name:beltName,sort_order:nextOrder});
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deleteBeltLevel(session,id) {
+  if (session.role!=='Admin' && session.role!=='Master') deny();
+  if (session.role==='Master') requireSelectedProfile(session);
+  const beltId=String(id || '').trim();
+  if (!beltId) throw new Error('Belt ID is required');
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const belt=getById('Custom_Belts','belt_id',beltId);
+    if (!belt) throw new Error('Custom belt not found');
+    const isUsed=value=>normalizeBeltName(value)===normalizeBeltName(belt.belt_name);
+    const studentUsesBelt=readAll('Students').some(student=>isUsed(student.belt_rank));
+    const legacyGradingUsesBelt=readAll('Belt_Gradings').some(record=>
+      [record.previous_belt,record.target_belt,record.awarded_belt].some(isUsed)
+    );
+    const registrationUsesBelt=readAll('Belt_Grading_Registrations').some(record=>
+      [record.previous_belt,record.target_belt,record.awarded_belt].some(isUsed)
+    );
+    if (studentUsesBelt || legacyGradingUsesBelt || registrationUsesBelt) {
+      throw new Error('This belt is in use by a student or grading record and cannot be removed');
+    }
+    readAll('Belt_Brochure_Items')
+      .filter(item=>item.belt_id===beltId)
+      .forEach(item=>deleteById('Belt_Brochure_Items','item_id',item.item_id));
+    deleteById('Custom_Belts','belt_id',beltId);
+  } finally {
+    lock.releaseLock();
+  }
+}
+function getCustomBeltLevels() {
+  return readAll('Custom_Belts').sort((left,right)=>
+    Number(left.sort_order)-Number(right.sort_order) || left.belt_name.localeCompare(right.belt_name)
+  );
+}
+function getAllBeltLevels() {
+  return BELT_LEVELS.concat(getCustomBeltLevels().map(belt=>belt.belt_name));
+}
+function normalizeBeltName(value) {
+  const normalized=String(value || '').trim().replace(/\s*belt$/i,'').trim().toLowerCase();
+  const aliases={'brown 1':'brown i','brown 2':'brown ii'};
+  return aliases[normalized] || normalized;
 }
 function saveGradingRegistration(session,p) {
   if (session.role!=='Admin' && session.role!=='Master') deny();
@@ -649,13 +809,26 @@ function saveGradingRegistration(session,p) {
     );
     if (duplicate) throw new Error('This student is already scheduled for the selected grading date');
     const brochure = readAll('Belt_Brochures').find(item=>item.branch_id===student.branch_id);
-    const previousIndex=BELT_LEVELS.indexOf(previousBelt);
-    const targetIndex=BELT_LEVELS.indexOf(targetBelt);
+    const beltLevels=getAllBeltLevels();
+    const previousIndex=beltLevels.indexOf(previousBelt);
+    const targetIndex=beltLevels.indexOf(targetBelt);
     if (targetIndex<=previousIndex) throw new Error('Test belt must be above the student current belt');
+    const customBelts=getCustomBeltLevels();
+    const customBeltByName=Object.create(null);
+    customBelts.forEach(belt=>{customBeltByName[belt.belt_name]=belt;});
+    const customFeesByBeltId=Object.create(null);
+    readAll('Belt_Brochure_Items')
+      .filter(item=>item.branch_id===student.branch_id)
+      .forEach(item=>{customFeesByBeltId[item.belt_id]=item.belt_fee;});
     let gradingFee=0;
     for (let index=previousIndex+1;index<=targetIndex;index++) {
-      const level=BELT_LEVELS[index];
-      const priceText=brochure ? String(brochure[BELT_PRICE_FIELDS[level]] || '').trim() : '';
+      const level=beltLevels[index];
+      const standardFeeField=BELT_PRICE_FIELDS[level];
+      const customBelt=customBeltByName[level];
+      const fee=standardFeeField
+        ? brochure?.[standardFeeField]
+        : customBelt ? customFeesByBeltId[customBelt.belt_id] : '';
+      const priceText=String(fee===null || fee===undefined ? '' : fee).trim();
       const levelFee=priceText==='' ? NaN : Number(priceText);
       if (!Number.isFinite(levelFee) || levelFee<0) {
         throw new Error(`Set the ${level} belt price in the ${getById('Branches','branch_id',student.branch_id)?.branch_name || 'student'} branch brochure first`);
@@ -706,9 +879,8 @@ function syncStudentBeltRank(studentId,fallbackBelt) {
   if (beltRank) upsertLocked('Students','student_id',studentId,{belt_rank:beltRank});
 }
 function validateBeltLevel(value,label) {
-  const normalized = String(value || '').trim().replace(/\s*belt$/i,'').trim().toLowerCase();
-  const aliases = {'brown 1':'Brown I','brown 2':'Brown II'};
-  const belt = aliases[normalized] || BELT_LEVELS.find(level=>level.toLowerCase()===normalized);
+  const normalized = normalizeBeltName(value);
+  const belt = getAllBeltLevels().find(level=>normalizeBeltName(level)===normalized);
   if (!belt) throw new Error(`Select a valid ${label.toLowerCase()}`);
   return belt;
 }
@@ -739,10 +911,18 @@ function saveTournament(p) {
     lock.releaseLock();
   }
 }
-function saveTournamentFees(session,p) {
+function saveTournamentBrochure(session,p) {
   if (session.role!=='Admin' && session.role!=='Master') deny();
   const tournamentId=String(p.tournament_id || '').trim();
+  const branchId=String(p.branch_id || '').trim();
   if (!tournamentId) throw new Error('Tournament ID is required');
+  if (!branchId) throw new Error('Branch is required');
+  if (session.role==='Master') {
+    requireSelectedProfile(session);
+    if (branchId!==session.branch_id) deny();
+  }
+  if (!getById('Branches','branch_id',branchId)) throw new Error('Select a valid branch');
+  if (!getById('Tournaments','tournament_id',tournamentId)) throw new Error('Select a valid tournament');
   const fees={};
   Object.keys(TOURNAMENT_PRICE_FIELDS).forEach(category=>{
     const field=TOURNAMENT_PRICE_FIELDS[category];
@@ -764,8 +944,24 @@ function saveTournamentFees(session,p) {
   const lock=LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    if (!getById('Tournaments','tournament_id',tournamentId)) throw new Error('Tournament not found');
-    return upsertLocked('Tournaments','tournament_id',tournamentId,{...fees,...teamSizes});
+    const records=readAll('Tournament_Brochures');
+    const existing=records.find(record=>record.branch_id===branchId && record.tournament_id===tournamentId);
+    const requestedId=String(p.brochure_id || '').trim();
+    if (requestedId && existing && requestedId!==existing.brochure_id) {
+      throw new Error('Tournament brochure ID does not match the selected branch and tournament');
+    }
+    if (requestedId && !existing) {
+      const requested=getById('Tournament_Brochures','brochure_id',requestedId);
+      if (requested && (requested.branch_id!==branchId || requested.tournament_id!==tournamentId)) {
+        throw new Error('A tournament brochure cannot be moved to another branch or tournament');
+      }
+    }
+    return upsertLocked('Tournament_Brochures','brochure_id',existing ? existing.brochure_id : '',{
+      branch_id:branchId,
+      tournament_id:tournamentId,
+      ...fees,
+      ...teamSizes
+    });
   } finally {
     lock.releaseLock();
   }
@@ -779,6 +975,9 @@ function deleteTournament(id) {
     if (readAll('Tournament_Registrations').some(record=>record.tournament_id===tournamentId)) {
       throw new Error('Remove student registrations before deleting this tournament');
     }
+    readAll('Tournament_Brochures')
+      .filter(record=>record.tournament_id===tournamentId)
+      .forEach(record=>deleteById('Tournament_Brochures','brochure_id',record.brochure_id));
     deleteById('Tournaments','tournament_id',tournamentId);
   } finally {
     lock.releaseLock();
@@ -791,11 +990,16 @@ function saveTournamentRegistration(session,p) {
     const studentId = String(p.student_id || '').trim();
     const categories = Array.isArray(p.categories) ? p.categories : [];
     const feeStatus = String(p.fee_status || 'Pending');
+    const weightText=String(p.weight===null || p.weight===undefined ? '' : p.weight).trim();
+    const weight=weightText==='' ? '' : Number(weightText);
     if (!categories.length || categories.some(category=>TOURNAMENT_CATEGORIES.indexOf(category)<0) ||
         new Set(categories).size!==categories.length) {
       throw new Error('Select one or more valid tournament categories');
     }
     if (feeStatus!=='Paid' && feeStatus!=='Pending') throw new Error('Select Paid or Not paid for the tournament fee');
+    if (weightText!=='' && (!Number.isFinite(weight) || weight<=0)) {
+      throw new Error('Tournament weight must be a positive number');
+    }
     const includeTravel = p.include_travel===true || String(p.include_travel).toLowerCase()==='true';
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
@@ -803,6 +1007,10 @@ function saveTournamentRegistration(session,p) {
       const student=getManagedStudent(session,studentId);
       const tournament = getById('Tournaments','tournament_id',tournamentId);
       if (!tournament) throw new Error('Select a valid tournament');
+      const brochure=readAll('Tournament_Brochures').find(record=>
+        record.branch_id===student.branch_id && record.tournament_id===tournamentId
+      );
+      if (!brochure) throw new Error('Set this student branch tournament brochure before registering');
       const existing = registrationId
         ? getById('Tournament_Registrations','registration_id',registrationId)
         : null;
@@ -822,13 +1030,12 @@ function saveTournamentRegistration(session,p) {
           : category==='Team Kumite' ? 'team_kumite_participants'
           : '';
         if (participantField) {
-          const participants=Number(tournament[participantField]);
+          const participants=Number(brochure[participantField]);
           if (!Number.isInteger(participants) || participants<1) {
             throw new Error(`Set the fixed ${category} participant count in the tournament brochure`);
           }
         }
-        const legacyFee=String(tournament.tournament_fee || '').trim();
-        const feeText=String(tournament[field] || '').trim() || legacyFee;
+        const feeText=String(brochure[field] || '').trim();
         const fee=feeText==='' ? NaN : Number(feeText);
         if (!Number.isFinite(fee) || fee<0) throw new Error(`Set a valid ${category} fee for this tournament`);
         return total+fee;
@@ -844,7 +1051,8 @@ function saveTournamentRegistration(session,p) {
         travel_fee:travelFee,
         total_fee:eventFee+travelFee,
         include_travel:includeTravel ? 'TRUE' : 'FALSE',
-        fee_status:feeStatus
+        fee_status:feeStatus,
+        weight:weight
       });
     } finally {
       lock.releaseLock();
@@ -1326,6 +1534,7 @@ function initializeSheet() {
   migrateMasterBranches();
   migrateDuplicateMonthlyFees(ss);
   migrateLegacyBeltGradings(ss);
+  migrateLegacyTournamentBrochures(ss);
   PropertiesService.getScriptProperties().setProperty('VKM_SHEET_SCHEMA_VERSION', SHEET_SCHEMA_VERSION);
 }
 function migrateLegacyBeltGradings(ss) {
@@ -1374,6 +1583,43 @@ function migrateLegacyBeltGradings(ss) {
     const rows = records.map(record=>SCHEMAS[name].map(header=>record[header] === undefined ? '' : record[header]));
     target.getRange(target.getLastRow()+1,1,rows.length,SCHEMAS[name].length).setValues(rows);
   });
+}
+function migrateLegacyTournamentBrochures(ss) {
+  const tournaments=readAll('Tournaments');
+  const branches=readAll('Branches');
+  const existingPairs=Object.create(null);
+  readAll('Tournament_Brochures').forEach(record=>{
+    existingPairs[record.branch_id+'|'+record.tournament_id]=true;
+  });
+  const rows=[];
+  tournaments.forEach(tournament=>branches.forEach(branch=>{
+    const pair=branch.branch_id+'|'+tournament.tournament_id;
+    if (existingPairs[pair]) return;
+    const legacyFee=String(tournament.tournament_fee || '').trim();
+    const categoryFee=field=>String(tournament[field] || '').trim() || legacyFee;
+    const fees={
+      kata_fee:categoryFee('kata_fee'),
+      kumite_fee:categoryFee('kumite_fee'),
+      team_kata_fee:categoryFee('team_kata_fee'),
+      team_kumite_fee:categoryFee('team_kumite_fee')
+    };
+    if (!Object.keys(fees).some(field=>fees[field]!=='')) return;
+    rows.push([
+      'LEGACY-TB-'+Utilities.getUuid(),
+      branch.branch_id,
+      tournament.tournament_id,
+      fees.kata_fee,
+      fees.kumite_fee,
+      fees.team_kata_fee,
+      tournament.team_kata_participants || '',
+      fees.team_kumite_fee,
+      tournament.team_kumite_participants || ''
+    ]);
+    existingPairs[pair]=true;
+  }));
+  if (!rows.length) return;
+  const target=ss.getSheetByName('Tournament_Brochures');
+  target.getRange(target.getLastRow()+1,1,rows.length,SCHEMAS.Tournament_Brochures.length).setValues(rows);
 }
 function migrateMasterBranches() {
   const originalMasters = readAll('Masters');

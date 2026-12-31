@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Download, LoaderCircle, Save } from 'lucide-react'
+import { LoaderCircle, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '../services/api'
-import { downloadCsv } from '../services/studentExports'
 import ProfilePhoto from './ProfilePhoto'
+import ReportExportButtons from './ReportExportButtons'
 
 function currentDate() {
   const now = new Date()
@@ -18,7 +18,7 @@ function branchLabel(student, branches, branchName) {
   return branches.find(branch => branch.branch_id === student.branch_id)?.branch_name || branchName || '-'
 }
 
-export function AttendanceRegister({students, branches = [], branchName = ''}) {
+export function AttendanceRegister({students, branches = [], branchName = '', canExport = false}) {
   const [attendanceDate, setAttendanceDate] = useState(currentDate)
   const [statuses, setStatuses] = useState({})
   const [loading, setLoading] = useState(true)
@@ -53,14 +53,10 @@ export function AttendanceRegister({students, branches = [], branchName = ''}) {
 
   const allMarked = !loadError && students.length > 0 && students.every(student => ['Present','Absent','Leave'].includes(statuses[student.student_id]))
   const markEveryonePresent = () => setStatuses(Object.fromEntries(students.map(student => [student.student_id, 'Present'])))
-  const exportCsv = () => downloadCsv(
-    ['Attendance Date','Student ID','Student Name','Mobile','Belt Rank','Branch','Status'],
-    students.map(student=>[
+  const attendanceExportRows = students.map(student=>[
       attendanceDate,student.student_id,student.name,student.phone,student.belt_rank,
       branchLabel(student,branches,branchName),statuses[student.student_id] || ''
-    ]),
-    `vkm-attendance-${attendanceDate}.csv`
-  )
+    ])
 
   const save = async () => {
     if (!allMarked) return
@@ -82,7 +78,7 @@ export function AttendanceRegister({students, branches = [], branchName = ''}) {
     <div className="flex flex-wrap items-end justify-between gap-3 border-b px-5 py-4">
       <label className="label w-full max-w-xs">Attendance date<input className="input mt-1" type="date" value={attendanceDate} onChange={event => setAttendanceDate(event.target.value)} required/></label>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={exportCsv} disabled={!students.length || loading || saving || !!loadError} className="btn-secondary disabled:opacity-50"><Download size={17}/>Excel CSV</button>
+        {canExport && <ReportExportButtons title={`Attendance ${attendanceDate}`} filename={`vkm-attendance-${attendanceDate}`} headings={['Attendance Date','Student ID','Student Name','Mobile','Belt Rank','Branch','Status']} rows={attendanceExportRows} disabled={loading || saving || !!loadError}/>}
         <button type="button" onClick={markEveryonePresent} disabled={!students.length || loading || saving || !!loadError} className="btn-secondary disabled:opacity-50">Mark all Present</button>
         <button type="button" onClick={save} disabled={!allMarked || loading || saving || !!loadError} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
           {saving ? <LoaderCircle size={17} className="animate-spin"/> : <Save size={17}/>}
@@ -108,7 +104,7 @@ export function AttendanceRegister({students, branches = [], branchName = ''}) {
   </section>
 }
 
-export function MonthlyFeesRegister({students, branches = [], branchName = '', onSaved}) {
+export function MonthlyFeesRegister({students, branches = [], branchName = '', onSaved, canExport = false}) {
   const initialMonth = currentMonth()
   const [selectedMonth, setSelectedMonth] = useState(initialMonth.slice(5))
   const [selectedYear, setSelectedYear] = useState(initialMonth.slice(0, 4))
@@ -172,16 +168,12 @@ export function MonthlyFeesRegister({students, branches = [], branchName = '', o
     ...current,
     [studentId]:{...current[studentId], [key]:value}
   }))
-  const exportCsv = () => downloadCsv(
-    ['Month','Year','Student ID','Student Name','Mobile','Belt Rank','Branch','Amount','Payment Status'],
-    visibleStudents.map(student=>[
+  const feeExportRows = visibleStudents.map(student=>[
       months.find(([value])=>value===selectedMonth)?.[1] || selectedMonth,
       selectedYear,student.student_id,student.name,student.phone,student.belt_rank,
       branchLabel(student,branches,branchName),drafts[student.student_id]?.fee_amount ?? '',
       drafts[student.student_id]?.fee_status==='Paid' ? 'Paid' : 'Not paid'
-    ]),
-    `vkm-fees-${month}.csv`
-  )
+    ])
 
   const save = async () => {
     if (!visibleAmountsEntered) return
@@ -218,7 +210,7 @@ export function MonthlyFeesRegister({students, branches = [], branchName = '', o
         <label className="label">Filter by status<select className="input mt-1" value={statusFilter} onChange={event=>setStatusFilter(event.target.value)}><option value="all">Select all</option><option value="Paid">Paid</option><option value="Pending">Not paid</option></select></label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={exportCsv} disabled={!visibleStudents.length || loading || !!loadError} className="btn-secondary disabled:opacity-50"><Download size={17}/>Excel CSV</button>
+        {canExport && <ReportExportButtons title={`Monthly fees ${month}`} filename={`vkm-fees-${month}`} headings={['Month','Year','Student ID','Student Name','Mobile','Belt Rank','Branch','Amount','Payment Status']} rows={feeExportRows} disabled={loading || saving || !!loadError}/>}
         <button type="button" onClick={save} disabled={!visibleAmountsEntered || loading || saving || !!loadError} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
           {saving ? <LoaderCircle size={17} className="animate-spin"/> : <Save size={17}/>}
           {saving ? 'Saving...' : `Save fees (${visibleStudents.length})`}

@@ -3,10 +3,12 @@ const columns = [
   ['Name', student => student.name],
   ['Age', student => student.age],
   ['Date of Birth', student => student.date_of_birth],
+  ['Gender', student => student.gender],
   ['Belt Rank', student => student.belt_rank],
   ['Mobile / Login ID', student => student.phone],
   ['Address', student => student.address],
   ['State', student => student.state],
+  ['Pincode', student => student.pincode],
   ['Branch', (_, branchName) => branchName],
   ['Master', (_, __, masterName) => masterName],
   ['Join Date', student => student.join_date],
@@ -58,6 +60,44 @@ function escapeHtml(value) {
     '"':'&quot;',
     "'":'&#39;'
   })[character])
+}
+
+export function printTableReport(title, headings, rows, subtitle = '') {
+  const printWindow = window.open('', '_blank')
+  if (!printWindow) throw new Error('Allow pop-ups to print or save this report as PDF')
+  const safeValue = value => escapeHtml(value === undefined || value === null ? '' : String(value))
+  const headingCells = headings.map(heading => `<th>${safeValue(heading)}</th>`).join('')
+  const bodyRows = rows.map(row =>
+    `<tr>${row.map(value => `<td>${safeValue(value)}</td>`).join('')}</tr>`
+  ).join('')
+  const report = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>${safeValue(title)}</title>
+  <style>
+    @page { size: landscape; margin: 10mm; }
+    body { color: #172033; font: 10px Arial, sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 18px; }
+    p { margin: 0 0 12px; color: #475569; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: left; overflow-wrap: anywhere; }
+    th { background: #f1f5f9; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; }
+  </style>
+</head>
+<body>
+  <h1>${safeValue(title)}</h1>
+  <p>${safeValue(subtitle)}${subtitle ? ' · ' : ''}Generated: ${safeValue(new Date().toLocaleDateString())}</p>
+  <table><thead><tr>${headingCells}</tr></thead><tbody>${bodyRows}</tbody></table>
+</body>
+</html>`
+  printWindow.document.open()
+  printWindow.document.write(report)
+  printWindow.document.close()
+  printWindow.focus()
+  printWindow.print()
 }
 
 function reportHtml(students, branchName, masterName) {
